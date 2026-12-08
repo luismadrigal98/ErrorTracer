@@ -58,6 +58,11 @@ et_sobol.et_prediction <- function(predictions, n_sobol = 1024L, seed = NULL, ..
 
   model   <- predictions$model
   fit     <- model$fit
+  if (is.null(fit)) {
+    stop("et_sobol() re-evaluates the model at new parameter and driver ",
+         "values, so it needs the brms fit behind the prediction. A ",
+         "prediction built by as_et_prediction() carries draws only.")
+  }
   newdata <- predictions$newdata
   family  <- fit$family
 

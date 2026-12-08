@@ -1224,7 +1224,8 @@ et_predict.brmsfit <- function(model, newdata, ...) {
                                     family, disp_draws,
                                     has_autocor = FALSE, var_trim = 0,
                                     mu_pop_draws = NULL, pp_env = NULL,
-                                    trials = NULL, mu_resid = NULL) {
+                                    trials = NULL, mu_resid = NULL,
+                                    residual_var = NULL) {
   # pp_env: the env-inclusive posterior predictive draws (mu_env + residual,
   # matched draw-for-draw). Defaults to pp when the caller has no environmental
   # uncertainty, in which case the two are the same sample.
@@ -1326,7 +1327,12 @@ et_predict.brmsfit <- function(model, newdata, ...) {
   # For models with an autocor term this is the *innovation* variance
   # (E[sigma^2] for Gaussian AR(1)); the additional autocorrelation-induced
   # spread is captured in temporal_var below.
-  residual_var <- .family_residual_var(family, mu_resid, disp_draws, trials)
+  #
+  # A caller holding the residual variance in closed form passes it instead
+  # (as_et_prediction(), for draws from a model the package did not fit).
+  if (is.null(residual_var)) {
+    residual_var <- .family_residual_var(family, mu_resid, disp_draws, trials)
+  }
 
   # Sampled posterior-predictive variance of the ENV-INCLUSIVE predictive
   # distribution, i.e. the distribution the reported forecast interval is drawn
@@ -1745,6 +1751,9 @@ et_predict.brmsfit <- function(model, newdata, ...) {
 #' @export
 print.et_prediction <- function(x, ...) {
   cat("ErrorTracer prediction (et_prediction)\n")
+  if (identical(x$source, "external")) {
+    cat("  Source        : external draws (as_et_prediction)\n")
+  }
   cat("  Observations  :", ncol(x$posterior_predict), "\n")
   cat("  Draws         :", nrow(x$posterior_predict), "\n")
   cat("  CI levels     :", paste(unique(x$credible_intervals$ci_level), collapse = ", "), "\n")

@@ -1,3 +1,29 @@
+# ErrorTracer (development version)
+
+## New features
+
+* **`as_et_prediction()` builds a prediction from draws made outside
+  `brms`.** It takes a matrix of posterior predictive draws and the matched
+  matrix of each draw's mean, plus, optionally, the mean under perturbed
+  drivers and the residual variance in closed form, and returns the
+  `et_prediction` that `et_predict()` would. Calibration, PIT, skill scores,
+  shelf life and the variance budget then work on models that no `brms`
+  formula can express, such as a marginalized Stan program whose predictive
+  distribution is derived by hand. It runs the same internal helpers as
+  `et_predict()`, and a test rebuilds an `et_predict()` result from its own
+  draws and recovers the intervals, budget, calibration, PIT, skill and shelf
+  life exactly.
+
+* **`as_et_prediction_list()` groups such predictions** into an
+  `et_prediction_list`. `shelf_life()` reads the rows of one prediction as
+  consecutive forecast periods, so predictions for many units observed at the
+  same times (loci, sites, species) go one unit per group.
+
+## Minor changes
+
+* `et_sobol()` now stops with an explanation when the prediction carries no
+  `brms` fit, instead of failing inside a helper.
+
 # ErrorTracer 1.4.3
 
 Makes the variance budget as tight as the fit allows.

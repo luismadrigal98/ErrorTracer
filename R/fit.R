@@ -569,7 +569,10 @@ et_fit <- function(formula,
 #' rejected with a pointer to \code{brms::brm(empty = TRUE)}, which is the
 #' supported route for draws from a hand-written Stan program: it builds the
 #' \code{brmsfit} scaffolding around a formula, family and data set, and the
-#' external draws are attached to it.
+#' external draws are attached to it. A model that no \code{brms} formula can
+#' express (a marginalized likelihood, or a predictive distribution derived by
+#' hand) enters through \code{\link{as_et_prediction}} instead, which takes the
+#' predictive draws themselves.
 #'
 #' @param fit A fitted \code{brmsfit}.
 #' @param data Training data. Defaults to the model frame stored on the fit
