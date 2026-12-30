@@ -19,6 +19,46 @@
   consecutive forecast periods, so predictions for many units observed at the
   same times (loci, sites, species) go one unit per group.
 
+## Bug fixes
+
+* **The `"random_walk"` null of `et_skill_score()` now takes its lead times
+  from `time_col`.** Its variance grew by one step per forecast row, whatever
+  the time between rows, even when `time_col` was given, and the default
+  `rw_sd` treated every training step as equal. With uneven sampling the null
+  was too narrow or too wide, and so was the skill measured against it. The
+  lead time is now the time elapsed since the last training observation, and
+  the default `rw_sd` is the SD of the change per unit of time,
+  `sd(diff(y) / sqrt(diff(t)))`. The training times come from the training
+  data's own `time_col`, which `et_fit()` keeps even when the formula does not
+  use it.
+
+  Checked on simulated random walks of known SD, where the null's 90% interval
+  should hold 90% of the outcomes. For forecasts 13 to 26 time units ahead,
+  which used to count as steps 3 to 6, it held 56% to 63%; with training gaps
+  of 1, 3 and 9 units it held 99%. It now holds 89% to 91% in every case tried.
+
+  **This changes reported numbers.** Skill against persistence, and the
+  forecast limit based on it, move whenever training or forecast times are
+  uneven (one missing year is enough) or the forecasts do not start one step
+  after training. Results are the same as before without `time_col`, and with
+  it when the steps are even and the forecasts start one step after training.
+  The exception is an `rw_sd` supplied together with `time_col`: it is now the
+  SD of the change over one unit of `time_col`, not over one row, so divide it
+  by the square root of the step length when the steps are not one unit long.
+
+* **`et_skill_score(rw_start_time =)` says when the random walk starts**, for
+  predictions that do not carry their training times, such as those from
+  `as_et_prediction()`; supply `rw_sd` with it. Without them, evenly spaced
+  forecasts are assumed to start one step after training, and training to have
+  the same spacing, with a message; unevenly spaced forecasts are an error.
+
+* The `"random_walk"` null with a `time_col` now stops with an explanation,
+  where it used to return a number, when a forecast is not later than the last
+  training observation, when a forecast time is missing, and when training
+  times repeat (several units scored as one series). Training rows with a
+  missing response, which used to give an error or missing scores, now count
+  as a gap.
+
 ## Minor changes
 
 * `et_sobol()` now stops with an explanation when the prediction carries no
@@ -28,7 +68,7 @@
 
 Makes the variance budget as tight as the fit allows.
 
-## Changes to default behaviour
+## Changes to default behavior
 
 * **`et_predict(n_draws =)` now defaults to every draw in the fit**, not to
   2000. This matters more than it sounds. Since 1.4.0 `total_var` is the
@@ -129,8 +169,8 @@ variance accounting that follows it.
   Each component was divided by `total_var`, but the components drawn are only
   the named channels, so the bars summed to `1 - closure_gap/total_var` for an
   iid model rather than to 1. On real forecasts that left bars anywhere from
-  0.88 to 1.18 on an axis labelled "Share of predictive variance", with nothing
-  in the figure to say what was missing. Components are now normalised by the
+  0.88 to 1.18 on an axis labeled "Share of predictive variance", with nothing
+  in the figure to say what was missing. Components are now normalized by the
   channels actually drawn, so every bar sums to exactly 1, and the y axis is
   formatted as a percentage. For an autocorrelation model the denominator is
   unchanged, since `temporal_var` is the remainder against `total_var`. The iid
@@ -156,7 +196,7 @@ variance accounting that follows it.
 * **`et_plot_pit()` drew one pooled reference line across panels of different
   sizes.** The dashed uniform line and the shaded 95% band were computed from
   `mean(n_per)/bins` and then drawn identically in every facet, so a panel
-  holding more observations than its neighbours got a line far below where its
+  holding more observations than its neighbors got a line far below where its
   bars must average. In this package's own case studies a 35-year forecast
   window faceted beside six windows of 15 or 16 had its line at 2.3 instead of
   4.4 and its band at [0, 5.1] instead of [0.5, 8.2]: every bar towered over
@@ -199,14 +239,14 @@ used that stream earlier in the session.
   a perturbation stream.
 
 * **`et_plot_decomposition(group_col = )` drew a sum of shares on an axis
-  labelled as a share.** Each component was divided by that row's `total_var`
+  labeled as a share.** Each component was divided by that row's `total_var`
   and the rows were then stacked at one x position per group, so a group with
   `H` forecast observations produced a bar of height `H` (16 on an annual
   rodent window, 15 on the bundled simulation) while the axis still read
-  "Share of predictive variance". The colour proportions were unaffected, so
+  "Share of predictive variance". The color proportions were unaffected, so
   the picture was right and the axis was not.
 
-  Rows are now aggregated before normalising: each component is summed over
+  Rows are now aggregated before normalizing: each component is summed over
   the group and divided by the summed `total_var`. That also makes the bar
   equal to `mean(component) / mean(total_var)`, the variance-weighted share
   that `decompose_uncertainty()` summaries report, rather than the mean of the
@@ -331,7 +371,7 @@ are affected only at the level of Monte Carlo error.
   evaluated at the mean that generated the draws, so the Jensen term is
   attributed rather than left in `closure_gap`; for a non-identity link this
   means `residual_var` depends on driver uncertainty through the variance
-  function, which is a property of the model rather than an artefact. After the
+  function, which is a property of the model rather than an artifact. After the
   fix the measured total agrees with
   `Var(mu_env) + E[V(mu_env)]` to within 1.7% (Poisson) and 0.6% (binomial),
   and no draw falls outside the support.
@@ -385,7 +425,7 @@ are affected only at the level of Monte Carlo error.
   to `time_col`), used to fail deep in the call stack with
   `'length = 16' in coercion to 'logical(1)'`.
 
-* `et_plot_decomposition(proportional = TRUE)` normalises against `total_var`
+* `et_plot_decomposition(proportional = TRUE)` normalizes against `total_var`
   rather than against the plotted component sum, so the iid closure gap is
   visible instead of being rescaled away, and a negative component is drawn
   below the zero line rather than silently clamped. The plot now also includes
@@ -410,7 +450,7 @@ whose CI-width / response-scale ratio degrades monotonically are unaffected.
 
   `shelf_life()` now requires the exceedance to **persist**. The new `min_run`
   argument (default `2`) sets how many consecutive uninformative periods
-  constitute a crossing; `min_run = 1` restores the previous behaviour. A
+  constitute a crossing; `min_run = 1` restores the previous behavior. A
   crossing already in force at the first lead is still detected, and a dip
   inside an otherwise degrading series no longer resets the horizon.
 
@@ -423,7 +463,7 @@ whose CI-width / response-scale ratio degrades monotonically are unaffected.
   slope to be significantly positive, controlled by the new `projection_alpha`
   argument (default `0.05`); when it is not, the result is reported as a lower
   bound — the honest outcome for a forecast whose precision does not degrade
-  in-window. Set `projection_alpha = 1` to restore the previous behaviour.
+  in-window. Set `projection_alpha = 1` to restore the previous behavior.
 
   The two fixes compose: a series that neither sustains a crossing nor trends
   detectably now returns `lower_bound` instead of either a spurious observed
@@ -437,7 +477,7 @@ whose CI-width / response-scale ratio degrades monotonically are unaffected.
   positive. `et_skill_score()` now takes `min_run` (default `2`, matching
   `shelf_life()`) and the returned `"forecast_limit"` attribute carries
   `n_below`, `first_below` and `min_run`, so isolated dips are visible rather
-  than load-bearing. `min_run = 1` restores the previous behaviour.
+  than load-bearing. `min_run = 1` restores the previous behavior.
 
 ## New features
 
@@ -478,7 +518,7 @@ whose CI-width / response-scale ratio degrades monotonically are unaffected.
   the disjoint complement for the Bayesian fit, so selection and likelihood
   share no observations and no post-selection caveat applies. The cost —
   a smaller likelihood sample — is documented rather than hidden. The
-  user-supplied seed is restored afterwards so it cannot leak into the caller's
+  user-supplied seed is restored afterward so it cannot leak into the caller's
   RNG stream.
 
 * **Exceedance diagnostics on every horizon.** The `horizon` attribute now
@@ -500,7 +540,7 @@ term). Note that 1.2.1 ships the defect.
 ## Bug fixes — variance decomposition under autocorrelation
 
 * **`env_var` was silently destroyed for any model with an `ar()` / `ma()` /
-  `arma()` term.** Under brms's default `ar(cov = FALSE)` parameterisation the
+  `arma()` term.** Under brms's default `ar(cov = FALSE)` parameterization the
   autocorrelation term enters the **mean** (`mu[n] += ar * err[n-1]`), not only
   the covariance. `decompose_uncertainty()` computed
   `env_var = Var(mu_perturbed) - Var(mu_draws)` where `mu_perturbed` came from an
@@ -548,13 +588,13 @@ term). Note that 1.2.1 ships the defect.
   The new default `normal(0, 0.5)` places ~95% of the prior mass inside
   `(-1, 1)` without hard-bounding, so a genuinely non-stationary series can
   still say so. `ar_prior = "stationary"` truncates to `(-1, 1)`;
-  `ar_prior = "flat"` restores the old behaviour. A prior the caller supplies
+  `ar_prior = "flat"` restores the old behavior. A prior the caller supplies
   for these classes is never overridden.
 
   On a near-unit-root fixture (n = 23, true random-walk residual) this reduces
   the ratio of raw to 1%-winsorized predictive variance from **1072x to 1.7x**
   — i.e. the heavy tail that motivated the winsorization below was largely an
-  artefact of the unbounded prior, not a property of the data.
+  artifact of the unbounded prior, not a property of the data.
 
 * **`et_fit()` warns when more than 5% of an autocorrelation posterior sits at
   `|value| >= 1`**, reporting the exact fraction and posterior mean. For AR(1)
@@ -612,7 +652,7 @@ term). Note that 1.2.1 ships the defect.
 This release addresses the correctness issues raised in peer review, starting
 with the uncertainty-budget consistency of the decomposition.
 
-## Breaking changes / behaviour changes
+## Breaking changes / behavior changes
 
 * **Total variance now contains environmental uncertainty (T1).**
   `decompose_uncertainty()` previously computed `total_var` from
@@ -641,14 +681,14 @@ with the uncertainty-budget consistency of the decomposition.
 
 * **`extract_priors()` gains a `shrinkage` argument, defaulting to `"zero"`
   (T5).** This addresses the prior/likelihood double-use objection at its
-  source. The previous behaviour — using the fitted coefficients as prior
+  source. The previous behavior — using the fitted coefficients as prior
   *means* and then refitting the Bayesian model on the same data — reused the
-  data twice and could make posteriors overconfident. The new default centres
+  data twice and could make posteriors overconfident. The new default centers
   every coefficient prior at 0 (a regularizing, ridge-style prior) with a width
   scaled by the coefficient *magnitude* `multiplier * |coef|` (floored at
   `min_sd`), so a well-estimated large coefficient is not shrunk toward 0 while
   its estimated *location* is no longer reused. Set `shrinkage = "estimate"` to
-  recover the previous informative-mean behaviour (with a documented double-use
+  recover the previous informative-mean behavior (with a documented double-use
   caveat). For `ranger` the prior mean is always 0, so `shrinkage` has no
   effect there. The `et_prior_spec` object and its `print()` method now report
   the shrinkage mode.
@@ -794,7 +834,7 @@ with the uncertainty-budget consistency of the decomposition.
 
 ## Bug fixes
 
-* `et_plot_calibration()` previously only recognised a column literally
+* `et_plot_calibration()` previously only recognized a column literally
   named `group` as the sub-group identifier. Calibration data frames built
   by binding per-group results with descriptive column names
   (e.g.\ `cluster_id`, `species`, `regime`) were silently collapsed into a

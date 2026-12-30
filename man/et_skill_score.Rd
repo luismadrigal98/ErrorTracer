@@ -14,6 +14,7 @@ et_skill_score(
   rw_sd = NULL,
   rw_start = NULL,
   min_run = 2L,
+  rw_start_time = NULL,
   ...
 )
 }
@@ -26,8 +27,10 @@ et_skill_score(
 \item{response_col}{Character.  Response column name; inferred from the model
 formula when \code{NULL}.}
 
-\item{time_col}{Character.  Optional time column in \code{newdata} used for
-the \code{time} axis (lead time otherwise defaults to the row index).}
+\item{time_col}{Character.  Optional time column in \code{newdata}: a number,
+a \code{Date} or a \code{POSIXct} date-time.  It gives the \code{time} axis
+and the lead times of the \code{"random_walk"} null, both of which are
+otherwise the row index.}
 
 \item{null}{Character.  The null model: \code{"climatology"} (default; the
 unconditional response distribution) or \code{"random_walk"} (persistence:
@@ -37,16 +40,25 @@ lead time).}
 \item{climatology}{Optional numeric vector giving the climatological
 reference distribution.  Defaults to the training response values.}
 
-\item{rw_sd, rw_start}{Optional random-walk per-step innovation SD and start
-value.  Default to \code{sd(diff(train_response))} and the last training
-response, respectively.}
+\item{rw_sd, rw_start}{Optional innovation SD and start value of the random
+walk.  \code{rw_sd} is the SD of the change over one unit of
+\code{time_col} (one day for a \code{Date}, one second for a date-time), or
+over one row when \code{time_col} is not given.  They default to the SD
+estimated from the training response, as described below, and to its last
+value.}
 
 \item{min_run}{Integer.  Number of \emph{consecutive} non-skillful periods
 required before the forecast limit is declared (default \code{2}).  Skill
 near zero crosses by chance, and a bare first-crossing rule
-(\code{min_run = 1}, the previous behaviour) promotes a lone dip to a
+(\code{min_run = 1}, the previous behavior) promotes a lone dip to a
 horizon --- the same failure mode \code{\link{shelf_life}} guards against.
 Isolated dips are still reported via \code{n_below} / \code{first_below}.}
+
+\item{rw_start_time}{Optional time at which the random walk starts, on the
+scale of \code{time_col}.  Defaults to the time of the last training
+observation when the training data carry \code{time_col}; if the walk
+starts anywhere else, supply \code{rw_start} too.  Use \code{0} when
+\code{time_col} already holds lead times.}
 
 \item{...}{Unused.}
 }
@@ -68,6 +80,38 @@ model beats the null).  This is the accuracy-relative counterpart to
 \strong{forecast limit} --- the first lead time beginning a sustained run of
 non-skillful periods --- is attached as an attribute.
 }
+\section{Lead time of the random-walk null}{
+
+The variance of the \code{"random_walk"} null grows in proportion to the
+lead time, so the null, and the skill measured against it, are only as good
+as the lead times.
+\describe{
+  \item{Without \code{time_col}}{Every row is one step.  The lead time is the
+    row index and the SD per step is \code{sd(diff(y))}, with \code{y} the
+    training response in row order.  Use this only for evenly spaced data
+    whose forecasts start one step after training.}
+  \item{With \code{time_col}, also present in the training data}{The lead
+    time is the time elapsed since the last training observation, and the SD
+    per unit of time is \code{sd(diff(y) / sqrt(diff(t)))}, with \code{y} and
+    \code{t} the training response and times in time order.  Gaps of any
+    length are allowed.  \code{\link{et_fit}} keeps every column of its
+    \code{data}, so the time column has to be there but not in the formula.
+    When the steps are even and the forecasts start one step after training,
+    this null equals the one above.}
+  \item{With \code{time_col}, but no training times}{This is the case for
+    \code{\link{as_et_prediction}}, and for \code{\link{as_et_model}} when
+    the formula does not use the time column and \code{data} is not supplied.
+    Supply \code{rw_start_time} and \code{rw_sd}.  Otherwise, evenly spaced
+    forecasts are assumed to start one step after training, and training to
+    have the same spacing, with a message that says so; unevenly spaced
+    forecasts are an error, because nothing then fixes the lead times.}
+}
+The walk describes a single series.  Training rows with a missing response
+are skipped, so they count as a gap.  Training times may not repeat, unless
+\code{rw_sd} and \code{rw_start} are both supplied, and every forecast must
+come after the last training observation.
+}
+
 \seealso{
 \code{\link{shelf_life}}, \code{\link{et_calibrate}}
 }

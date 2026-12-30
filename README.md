@@ -93,7 +93,7 @@ print(prior_spec)
 | `cv.glmnet` / `glmnet` | `0` (for non-zero coefs) | Non-zero coefficients | `multiplier × |coef|` (floor: `min_sd`) |
 | `lm` | `0` | Coefficient estimates | `multiplier × |coef|` (`"zero"`) or `multiplier × SE` (`"estimate"`, floor: `min_sd`) |
 | `glm` | `0` | Coefficient estimates | `multiplier × |coef|` (`"zero"`) or `multiplier × SE` (`"estimate"`, floor: `min_sd`) |
-| `ranger` (experimental) | `0` (direction unknown) | `0` (direction unknown) | `multiplier × normalised_importance` (floor: `min_sd`) |
+| `ranger` (experimental) | `0` (direction unknown) | `0` (direction unknown) | `multiplier × normalized_importance` (floor: `min_sd`) |
 
 For `ranger`, only variables with positive permutation importance are included. Because random forests do not produce signed coefficients or GLM-scale units, `extract_priors.ranger()` is experimental and centers priors at zero scaled by normalized importance.
 
@@ -306,7 +306,7 @@ A `threshold` of 1.0 (default) means the forecast is considered uninformative wh
 - `min_run` (default `2`) requires the crossing to **persist**. A ratio hovering near the threshold without trending will exceed it once by chance, and the previous first-exceedance rule promoted that single excursion to a horizon — on a real 16-period series the reported horizon moved between four different answers under sampler settings alone.
 - `projection_alpha` (default `0.05`) requires a projected horizon to rest on a slope that is *significantly* positive. `min_slope_for_projection` is a magnitude gate only, so a flat, noisy trend could be extrapolated to a confident-looking crossing time whose interval spanned centuries.
 
-Every horizon carries `n_exceedances`, `frac_exceedance`, `first_exceedance` and `min_run` (plus `slope`/`slope_p` in projection mode) so an isolated excursion is visible rather than silent. Set `min_run = 1` and `projection_alpha = 1` to reproduce pre-1.3.1 behaviour. **Any horizon computed with an earlier release should be recomputed, not trusted.**
+Every horizon carries `n_exceedances`, `frac_exceedance`, `first_exceedance` and `min_run` (plus `slope`/`slope_p` in projection mode) so an isolated excursion is visible rather than silent. Set `min_run = 1` and `projection_alpha = 1` to reproduce pre-1.3.1 behavior. **Any horizon computed with an earlier release should be recomputed, not trusted.**
 
 ---
 
@@ -365,8 +365,10 @@ full-distribution calibration check.
 #                   what a forecaster with no covariates would have issued. Hard to
 #                   beat for a mean-reverting series. Needs no external data.
 #   "random_walk"            -- persistence: the last training value carried forward
-#                   with SD growing as sd(diff(train)) * sqrt(lead). Hard to beat for
-#                   a near-unit-root series.
+#                   with SD growing as the square root of the lead time. Hard to beat
+#                   for a near-unit-root series. With time_col, lead time is the time
+#                   since the last training observation, so gaps and uneven sampling
+#                   are accounted for; without it, every row counts as one step.
 # Report BOTH: which null is demanding is a property of the series, not the model.
 sk_clim <- et_skill_score(pred, observed = valid_df, time_col = "year",
                           null = "climatology")
@@ -378,7 +380,7 @@ attr(sk_clim, "forecast_limit")   # $value, $type, $n_below, $first_below, $min_
 sl_gated <- shelf_life(pred, response_scale = range(train_df$z_diff),
                        ci_level = 0.90, skill = sk_clim)
 
-# Probability integral transform -- the continuous-response analogue of the rank
+# Probability integral transform -- the continuous-response analog of the rank
 # histogram. Uniform = calibrated; U-shape = over-confident; tilt = biased.
 pit <- et_pit(pred, observed = valid_df)
 et_plot_pit(pit)
