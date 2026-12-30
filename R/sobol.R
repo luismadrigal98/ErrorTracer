@@ -66,57 +66,64 @@ et_sobol.et_prediction <- function(predictions, n_sobol = 1024L, seed = NULL, ..
   newdata <- predictions$newdata
   family  <- fit$family
 
-  pred_names <- .brms_pred_names(fit)
+  drivers    <- .model_drivers(fit, newdata)
+  pred_names <- .drivers_in_use(drivers, names(predictions$env_noise))
   noise_sds  <- .resolve_env_noise(predictions$env_noise, pred_names, newdata)
-  if (all(vapply(noise_sds, function(v) all(v == 0, na.rm = TRUE), logical(1)))) {
+  uncertain  <- pred_names[vapply(noise_sds, function(v) any(v != 0, na.rm = TRUE),
+                                  logical(1))]
+  if (!length(uncertain)) {
     stop("et_sobol() needs a non-zero env_noise: the environmental factor has ",
          "no perturbation scale to vary. Re-run et_predict() with env_noise.")
   }
 
-  draws_mat   <- .brms_draws_matrix(fit)
-  S           <- nrow(draws_mat)
-  beta_cols   <- paste0("b_", pred_names)
-  avail_betas <- intersect(beta_cols, colnames(draws_mat))
-  avail_preds <- sub("^b_", "", avail_betas)
-  has_int     <- "b_Intercept" %in% colnames(draws_mat)
-  disp_draws  <- .extract_disp_draws(draws_mat, S)
-
-  X   <- as.matrix(newdata[, avail_preds, drop = FALSE])   # n x p
-  n_obs <- nrow(X); p <- length(avail_preds)
-  N   <- n_sobol
+  # The parameter factor is the linear predictor of the prediction itself, which
+  # brms computed with every term of the model (draw s in row s). The driver factor
+  # is a shift on top of it; see R/driver_shift.R.
+  lp          <- predictions$posterior_linpred
+  S           <- nrow(lp)
+  n_obs       <- ncol(lp)
+  p           <- length(pred_names)
+  N           <- n_sobol
+  draws_mat   <- .brms_draws_matrix(fit, max_draws = S)
+  new_levels  <- .fit_has_ranef(fit) && .newdata_has_new_levels(fit, newdata)
+  shift       <- .driver_shift(fit, newdata, uncertain, drivers, draws_mat,
+                               new_levels = new_levels)
+  disp_draws  <- .dispersion_draws(
+    fit, newdata, seq_len(S), draws_mat,
+    if (new_levels) list(allow_new_levels = TRUE, sample_new_levels = "gaussian")
+  )
+  # Means on the scale of the response: n p, not p, for a binomial with n trials.
+  trials <- .binomial_trials(fit, newdata, n_obs)
 
   # Two independent parameter samples (A, B) shared across observations.
   iA <- sample.int(S, N, replace = TRUE)
   iB <- sample.int(S, N, replace = TRUE)
-  betasA <- draws_mat[iA, avail_betas, drop = FALSE]
-  betasB <- draws_mat[iB, avail_betas, drop = FALSE]
-  intA <- if (has_int) draws_mat[iA, "b_Intercept"] else rep(0, N)
-  intB <- if (has_int) draws_mat[iB, "b_Intercept"] else rep(0, N)
 
-  # Response-scale mean for a parameter set + additive predictor perturbation.
-  mu_of <- function(betas, intc, eps, xi) {
-    xmat <- sweep(eps, 2, xi, "+")            # (x_i + eps): N x p
-    lp   <- intc + rowSums(xmat * betas)
-    as.numeric(.apply_inv_link(matrix(lp, ncol = 1L), family))
+  # Response-scale mean of row i for parameter draws `id` and driver noise `eps`.
+  mu_of <- function(i, id, eps) {
+    values <- lapply(stats::setNames(uncertain, uncertain), function(v) {
+      matrix(newdata[[v]][i] + eps[, v], ncol = 1L)
+    })
+    eta <- lp[id, i] + shift(id, values, rows = i)
+    mu  <- .apply_inv_link(matrix(eta, ncol = 1L), family)
+    as.numeric(.apply_trials(mu, trials[i]))
   }
 
   rows <- vector("list", n_obs)
   for (i in seq_len(n_obs)) {
-    xi   <- X[i, ]
-    sd_i <- vapply(avail_preds, function(pp) {
-      v <- noise_sds[[pp]]; if (is.null(v)) 0 else v[min(i, length(v))]
-    }, numeric(1))
+    sd_i <- vapply(pred_names, function(v) noise_sds[[v]][i], numeric(1))
     eA <- matrix(stats::rnorm(N * p), N, p) * matrix(sd_i, N, p, byrow = TRUE)
     eB <- matrix(stats::rnorm(N * p), N, p) * matrix(sd_i, N, p, byrow = TRUE)
+    colnames(eA) <- colnames(eB) <- pred_names
 
-    fA  <- mu_of(betasA, intA, eA, xi)        # (theta_A, eps_A)
-    fB  <- mu_of(betasB, intB, eB, xi)        # (theta_B, eps_B)
-    fCp <- mu_of(betasB, intB, eA, xi)        # param from B, env from A
-    fCe <- mu_of(betasA, intA, eB, xi)        # param from A, env from B
+    fA  <- mu_of(i, iA, eA)        # (theta_A, eps_A)
+    fB  <- mu_of(i, iB, eB)        # (theta_B, eps_B)
+    fCp <- mu_of(i, iB, eA)        # param from B, env from A
+    fCe <- mu_of(i, iA, eB)        # param from A, env from B
 
-    # Centre the outputs by the grand mean before the estimators. The Saltelli
+    # Center the outputs by the grand mean before the estimators. The Saltelli
     # first-order estimator mean(fB * (f_ABi - fA)) is inflated by a large
-    # output mean (e.g. a large E[b]); centring is mean-invariant in theory and
+    # output mean (e.g. a large E[b]); centering is mean-invariant in theory and
     # sharply reduces the Monte Carlo variance in practice.
     f0  <- mean(c(fA, fB))
     fA  <- fA - f0; fB <- fB - f0; fCp <- fCp - f0; fCe <- fCe - f0
@@ -146,12 +153,8 @@ et_sobol.et_prediction <- function(predictions, n_sobol = 1024L, seed = NULL, ..
   out <- do.call(rbind, rows)
 
   # Residual (within-draw family variance), consistent with the additive budget.
-  mu_draws <- if (.is_gaussian_identity(family)) {
-    predictions$posterior_linpred
-  } else {
-    .apply_inv_link(predictions$posterior_linpred, family)
-  }
-  out$residual_var <- .family_residual_var(family, mu_draws, disp_draws)
+  mu_draws <- .apply_trials(.apply_inv_link(lp, family), trials)
+  out$residual_var <- .family_residual_var(family, mu_draws, disp_draws, trials)
 
   structure(out, class = c("et_sobol", "data.frame"), n_sobol = N)
 }

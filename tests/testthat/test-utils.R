@@ -62,24 +62,16 @@ test_that("resolve_env_noise scalar SD near-zero becomes 1", {
   expect_equal(res[["X"]], rep(0.2, 6), tolerance = 1e-10)
 })
 
-# ── .compute_lp_perturbed edge case: no beta columns ────────────────────────
+# ── .compute_lp_perturbed without noise ─────────────────────────────────────
 
-test_that("compute_lp_perturbed returns zero matrix when no beta columns found", {
-  n_p  <- 50L
-  n_obs <- 4L
-  draws <- matrix(0.5, nrow = n_p, ncol = 1L,
-                  dimnames = list(NULL, "b_Intercept"))
-  nd    <- data.frame(X = rnorm(n_obs))
-  noise <- list(X = rep(0.1, n_obs))
-  # "X" maps to "b_X" which is not in draws — triggers the no-beta-columns branch
-  result <- ErrorTracer:::.compute_lp_perturbed(
-    draws_mat  = draws,
-    newdata    = nd,
-    pred_names = "X",
-    noise_sds  = noise
+test_that("compute_lp_perturbed returns the linear predictor when nothing is noisy", {
+  lp <- matrix(rnorm(200), 50, 4)
+  expect_identical(
+    ErrorTracer:::.compute_lp_perturbed(lp, data.frame(X = rnorm(4)),
+                                        noise_sds = list(X = rep(0, 4)),
+                                        shift = function(...) stop("not needed")),
+    lp
   )
-  expect_equal(dim(result), c(n_p, n_obs))
-  expect_true(all(result == 0))
 })
 
 # ── print methods for et_prediction ─────────────────────────────────────────

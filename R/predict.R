@@ -17,7 +17,9 @@
 #'   \code{\link{as_et_model}}).
 #' @param newdata A \code{data.frame} containing the predictor columns
 #'   named in the model formula.  For grouped models, must also contain
-#'   the grouping column.
+#'   the grouping column.  With an \code{ar()}-family term it also needs the
+#'   term's time variable, and the process then runs over the time between
+#'   rows, not over the rows: see \code{time_gaps} in \code{\link{et_fit}}.
 #' @param env_noise Environmental measurement / prediction uncertainty.
 #'   Can be:
 #'   \itemize{
@@ -44,7 +46,7 @@
 #'   \eqn{R} = the correlation matrix.  One of:
 #'   \itemize{
 #'     \item \code{NULL} (default): independent noise, \eqn{R = I} --- equivalent
-#'       to ErrorTracer behaviour prior to this feature and the right choice
+#'       to ErrorTracer behavior prior to this feature and the right choice
 #'       when predictor measurement errors are genuinely independent (e.g.\
 #'       separate instruments on unrelated variables).
 #'     \item \code{"empirical"}: compute the correlation of the predictor
@@ -69,10 +71,10 @@
 #'   \code{env_dist} sets its \emph{shape}.  For every distribution other than
 #'   \code{"gaussian"}, the noise is calibrated so that (approximately)
 #'   \eqn{E[\tilde x] = x} and \eqn{\mathrm{Var}[\tilde x] = \sigma^2}, using a
-#'   Gaussian copula to honour \code{env_cov}.  One of:
+#'   Gaussian copula to honor \code{env_cov}.  One of:
 #'   \itemize{
 #'     \item \code{NULL} (default): \code{"gaussian"} for every predictor ---
-#'       additive Gaussian noise, legacy behaviour.
+#'       additive Gaussian noise, legacy behavior.
 #'     \item A single string (\code{"gaussian"}, \code{"lognormal"},
 #'       \code{"gamma"}, \code{"beta"}): applied to all predictors.
 #'     \item A named list / character vector with one entry per predictor to
@@ -338,7 +340,10 @@ et_predict.et_model <- function(model, newdata, env_noise = NULL,
   }
   n_env_draws   <- max(1L, as.integer(n_env_draws))
   fit           <- model$fit
-  pred_names    <- .brms_pred_names(fit)
+  drivers       <- .model_drivers(fit, newdata)
+  pred_names    <- .drivers_in_use(
+    drivers, c(names(env_noise), names(env_ensemble), names(env_dist))
+  )
   # Default to every draw: the env-perturbed mean of draw s must meet the
   # residual of draw s (see .inflate_env_predictive), so a perturbation
   # subsample shrinks the whole env-inclusive budget rather than being free.
@@ -387,14 +392,14 @@ et_predict.et_model <- function(model, newdata, env_noise = NULL,
   # If the model was fit with errors-in-variables (me() terms), the fit's
   # beta posteriors already absorb predictor measurement noise; perturbing
   # those predictors again would double-count. Warn, so the user can
-  # null-out env_noise for EIV-modelled predictors.
+  # null-out env_noise for EIV-modeled predictors.
   eiv_preds <- names(model$eiv_spec %||% list())
   if (length(eiv_preds) && !is.null(env_noise)) {
     overlap <- intersect(eiv_preds, names(noise_sds))
     overlap <- overlap[vapply(overlap, function(p) any(noise_sds[[p]] != 0),
                               logical(1))]
     if (length(overlap)) {
-      .et_warn("env_noise is non-zero for predictor(s) also modelled ",
+      .et_warn("env_noise is non-zero for predictor(s) also modeled ",
                "under eiv (", paste(overlap, collapse = ", "),
                "); env_var may double-count predictor uncertainty.")
     }
@@ -464,15 +469,31 @@ et_predict.et_model <- function(model, newdata, env_noise = NULL,
   # predicting on the training series continued with the forecast rows
   # (response = NA); brms then accumulates the AR/MA variance with lead time
   # and carries the initial-condition uncertainty from the forecast origin.
-  pp <- if (has_autocor) {
-    .posterior_predict_forecast(fit, model$data, newdata, draw_ids)
+  #
+  # A term in covariance form is the exception: brms does not carry it forward, so
+  # its draws are made here, given the training residuals (see R/cov_forecast.R).
+  linear_predictor <- function() {
+    do.call(brms::posterior_linpred,
+            c(list(fit, newdata = newdata, draw_ids = draw_ids,
+                   incl_autocor = FALSE), nl_args))
+  }
+  cov_term <- if (has_autocor) .cov_term(fit)
+  if (!is.null(cov_term)) lp <- linear_predictor()
+  pp <- if (!is.null(cov_term)) {
+    .posterior_predict_cov(fit, cov_term, newdata, draw_ids, lp,
+                           time_gaps  = model$time_gaps %||% "fill",
+                           level_args = nl_args,
+                           trials     = .binomial_trials(fit, newdata, nrow(newdata)))
+  } else if (has_autocor) {
+    .posterior_predict_forecast(fit, model$data, newdata, draw_ids,
+                                time_gaps = model$time_gaps %||% "fill")
   } else {
     do.call(brms::posterior_predict,
             c(list(fit, newdata = newdata, draw_ids = draw_ids), nl_args))
   }
 
   # --- 2. Linear predictor draws (link scale, parameter uncertainty only) ---
-  # IMPORTANT: under brms's default ar(cov = FALSE) parameterisation the
+  # IMPORTANT: under brms's default ar(cov = FALSE) parameterization the
   # autocorrelation term enters the *mean* (mu[n] += ar * err[n-1]), not only
   # the covariance. A plain posterior_linpred() therefore returns
   # regression-LP + AR-error, which breaks the decomposition two ways:
@@ -483,16 +504,14 @@ et_predict.et_model <- function(model, newdata, env_noise = NULL,
   #       between a hand-rolled LP (no AR term, from .compute_lp_perturbed) and
   #       an AR-carrying LP, i.e. V_env - V_AR. That goes negative and is then
   #       clamped by pmax(., 0), silently destroying the environmental component.
-  # incl_autocor = FALSE returns the pure regression linear predictor — exactly
-  # what the param/env components are defined to mean — and is bit-identical to
-  # the predictor .compute_lp_perturbed() builds (verified: max |diff| = 0), so
-  # the AR term cancels cleanly in the env subtraction. The AR accumulation is
-  # not lost: it is recovered as temporal_var from the history-conditioned
-  # posterior predictive (pp) below.
+  # incl_autocor = FALSE returns the pure regression linear predictor, exactly
+  # what the param/env components are defined to mean. Driver uncertainty is
+  # added to this same matrix as a shift (see R/driver_shift.R), so every other
+  # term of the model cancels in the env subtraction. The AR accumulation is not
+  # lost: it is recovered as temporal_var from the history-conditioned posterior
+  # predictive (pp) below.
   # Regression tests: tests/testthat/test-decompose-autocor.R
-  lp <- do.call(brms::posterior_linpred,
-                c(list(fit, newdata = newdata, draw_ids = draw_ids,
-                       incl_autocor = FALSE), nl_args))
+  if (is.null(cov_term)) lp <- linear_predictor()
 
   # --- 3. Response-scale parameter draws ---
   # For Gaussian identity g^{-1}(eta) = eta, so mu_draws == lp — reuse it.
@@ -504,8 +523,14 @@ et_predict.et_model <- function(model, newdata, env_noise = NULL,
   # scale as the predictive draws. NULL for every other family.
   trials <- .binomial_trials(fit, newdata, nrow(newdata))
 
+  # brms draws the effects of new groups, and the true values behind an me() term,
+  # afresh in every call. With either of them the response-scale mean has to come
+  # from the lp above, or the two would describe different samples.
+  redrawn  <- new_levels || any(grepl("\\b(me|mi)\\(", drivers$terms$label))
   mu_draws <- if (is_gauss_id) {
     lp
+  } else if (redrawn) {
+    .apply_trials(.apply_inv_link(lp, fit$family), trials)
   } else {
     .apply_trials(
       do.call(brms::posterior_linpred,
@@ -530,12 +555,8 @@ et_predict.et_model <- function(model, newdata, env_noise = NULL,
 
   # --- 4. Draws matrix and dispersion parameters ---
   draws_mat   <- .brms_draws_matrix(fit, max_draws = max(n_draws, n_perturb))
-  sigma_draws <- if ("sigma" %in% colnames(draws_mat)) {
-    draws_mat[seq_len(n_draws), "sigma"]
-  } else {
-    rep(NA_real_, n_draws)
-  }
-  disp_draws <- .extract_disp_draws(draws_mat, n_draws)
+  disp_draws  <- .dispersion_draws(fit, newdata, draw_ids, draws_mat, nl_args)
+  sigma_draws <- disp_draws$sigma %||% rep(NA_real_, n_draws)
 
   # --- 5. Perturbed linear predictor (environmental uncertainty, link scale) ---
   # Short-circuit: if every predictor's noise is identically zero for every
@@ -563,28 +584,25 @@ et_predict.et_model <- function(model, newdata, env_noise = NULL,
   # with the env-inclusive total_var. Users can still override with TRUE/FALSE.
   if (is.null(include_env_in_ci)) include_env_in_ci <- has_env_uncertainty
 
-  lp_perturbed <- if (has_ensemble) {
-    n_scen       <- nrow(env_ensemble[[1]])
-    scenario_ids <- rep_len(seq_len(n_scen), n_perturb)  # balanced, deterministic
-    .compute_lp_ensemble(
-      draws_mat    = draws_mat[seq_len(n_perturb), , drop = FALSE],
-      newdata      = newdata,
-      pred_names   = pred_names,
-      env_ensemble = env_ensemble,
-      scenario_ids = scenario_ids
-    )
-  } else if (all_zero_noise) {
-    lp[seq_len(n_perturb), , drop = FALSE]
+  lp_sub       <- lp[seq_len(n_perturb), , drop = FALSE]
+  lp_perturbed <- if (!has_env_uncertainty) {
+    lp_sub
   } else {
-    .compute_lp_perturbed(
-      draws_mat   = draws_mat[seq_len(n_perturb), , drop = FALSE],
-      newdata     = newdata,
-      pred_names  = pred_names,
-      noise_sds   = noise_sds,
-      cor_mat     = cor_mat,
-      dist_spec   = dist_spec,
-      n_env_draws = n_env_draws
-    )
+    uncertain <- if (has_ensemble) names(env_ensemble) else
+      pred_names[vapply(noise_sds[pred_names],
+                        function(v) any(v != 0, na.rm = TRUE), logical(1))]
+    shift <- .driver_shift(fit, newdata, uncertain, drivers, draws_mat,
+                           new_levels = new_levels)
+    if (has_ensemble) {
+      # balanced, deterministic pairing of draws and scenarios
+      .compute_lp_ensemble(lp_sub, env_ensemble, shift = shift,
+                           scenario_ids = rep_len(seq_len(nrow(env_ensemble[[1]])),
+                                                  n_perturb))
+    } else {
+      .compute_lp_perturbed(lp_sub, newdata, noise_sds, shift,
+                            cor_mat = cor_mat, dist_spec = dist_spec,
+                            n_env_draws = n_env_draws)
+    }
   }
 
   # --- 6. Response-scale perturbed draws (for decomposition) ---
@@ -610,8 +628,8 @@ et_predict.et_model <- function(model, newdata, env_noise = NULL,
     pp          <- pp[keep, , drop = FALSE]
     lp          <- lp[keep, , drop = FALSE]
     mu_draws    <- mu_draws[keep, , drop = FALSE]
-    sigma_draws <- sigma_draws[keep]
-    disp_draws  <- lapply(disp_draws, function(v) if (is.null(v)) NULL else v[keep])
+    sigma_draws <- .first_draws(sigma_draws, n_perturb)
+    disp_draws  <- lapply(disp_draws, .first_draws, n = n_perturb)
     if (!is.null(mu_pop_draws)) mu_pop_draws <- mu_pop_draws[keep, , drop = FALSE]
     n_draws     <- n_perturb
   }
@@ -623,7 +641,7 @@ et_predict.et_model <- function(model, newdata, env_noise = NULL,
   # --- 7. Credible intervals ---
   # Route to posterior_predict (includes sigma) or posterior_linpred (no sigma)
   # depending on interval_type. When include_env_in_ci = TRUE and interval_type
-  # is predictive, re-centre each posterior-predictive residual on the
+  # is predictive, re-center each posterior-predictive residual on the
   # env-perturbed mean so predictor noise is folded into the interval
   # (family-general; see .inflate_env_predictive).
   # Full predictive draws implied by the reported forecast, with environmental
@@ -698,7 +716,7 @@ et_predict.et_model <- function(model, newdata, env_noise = NULL,
   #
   # For a non-identity link this means the residual component depends on driver
   # uncertainty through the variance function. That is a property of the model,
-  # not an artefact: the process variance sits at the (uncertain) true driver
+  # not an artifact: the process variance sits at the (uncertain) true driver
   # value, not at the measured one. For Gaussian, V(mu) = sigma^2 is independent
   # of the mean, so the choice is immaterial.
   mu_resid <- if (used_family_rng) mu_perturbed else mu_draws
@@ -852,117 +870,7 @@ et_predict.brmsfit <- function(model, newdata, ...) {
 # Internal helpers
 # ______________________________________________________________________________
 
-# Compute lp for environmentally perturbed predictor values.
-# draws_mat   : [n_perturb x n_params] posterior draws
-# newdata     : data.frame of predictors
-# pred_names  : character vector
-# noise_sds   : named list; each element is a numeric vector of length n_obs
-#               giving the per-observation noise SD for that predictor.
-# cor_mat     : p x p correlation matrix over pred_names.
-# dist_spec   : named character vector (predictor -> distribution).
-# n_env_draws : number of perturbations to average per posterior draw.
-#               When > 1, the within-draw MC noise on the linear predictor is
-#               reduced by averaging k independent perturbations before taking
-#               the cross-draw variance.
-.compute_lp_perturbed <- function(draws_mat, newdata, pred_names, noise_sds,
-                                   cor_mat = NULL, dist_spec = NULL,
-                                   n_env_draws = 1L) {
-  n_perturb <- nrow(draws_mat)
-  n_obs     <- nrow(newdata)
-  lp_mat    <- matrix(NA_real_, n_perturb, n_obs)
-
-  intercept_col <- "b_Intercept"
-  beta_cols     <- paste0("b_", pred_names)
-  avail_betas   <- intersect(beta_cols, colnames(draws_mat))
-  avail_preds   <- sub("^b_", "", avail_betas)
-
-  if (length(avail_betas) == 0) {
-    .et_warn("No beta columns found in draws matrix -- returning zero LP.")
-    return(matrix(0, n_perturb, n_obs))
-  }
-
-  int_vals <- if (intercept_col %in% colnames(draws_mat)) {
-    draws_mat[, intercept_col]
-  } else {
-    rep(0, n_perturb)
-  }
-
-  # Cholesky of the correlation sub-matrix restricted to available predictors.
-  L <- NULL
-  if (!is.null(cor_mat)) {
-    R_sub <- cor_mat[avail_preds, avail_preds, drop = FALSE]
-    if (!isTRUE(all.equal(R_sub, diag(length(avail_preds)),
-                          check.attributes = FALSE))) {
-      L <- tryCatch(chol(R_sub),
-                    error = function(e) {
-                      .et_warn("Cholesky of env_cov failed (", e$message,
-                               "); falling back to independent noise.")
-                      NULL
-                    })
-    }
-  }
-
-  # Stack per-predictor per-obs SDs into an n_obs x p matrix.
-  sd_mat <- do.call(cbind, lapply(avail_preds, function(p) {
-    v <- noise_sds[[p]]
-    if (is.null(v)) rep(0, n_obs) else v
-  }))
-  colnames(sd_mat) <- avail_preds
-
-  # Fill in any missing distribution entries with "gaussian".
-  if (is.null(dist_spec)) {
-    dist_spec <- stats::setNames(rep("gaussian", length(avail_preds)),
-                                 avail_preds)
-  } else {
-    missing_preds <- setdiff(avail_preds, names(dist_spec))
-    if (length(missing_preds)) dist_spec[missing_preds] <- "gaussian"
-  }
-
-  x_mat <- as.matrix(newdata[, avail_preds, drop = FALSE])
-  p     <- length(avail_preds)
-
-  for (i in seq_len(n_perturb)) {
-    betas <- draws_mat[i, avail_betas]
-
-    if (n_env_draws <= 1L) {
-      # Single perturbation (original fast path)
-      Z <- matrix(stats::rnorm(n_obs * p), n_obs, p)
-      if (!is.null(L)) Z <- Z %*% L
-      xmat_p <- x_mat
-      for (k in seq_along(avail_preds)) {
-        xmat_p[, k] <- .perturb_predictor(
-          x     = x_mat[, k],
-          sigma = sd_mat[, k],
-          Z_std = Z[, k],
-          dist  = dist_spec[[avail_preds[k]]]
-        )
-      }
-      lp_mat[i, ] <- int_vals[i] + as.numeric(xmat_p %*% betas)
-    } else {
-      # Average n_env_draws perturbations; add the intercept once at the end.
-      lp_acc <- rep(0, n_obs)
-      for (j in seq_len(n_env_draws)) {
-        Z <- matrix(stats::rnorm(n_obs * p), n_obs, p)
-        if (!is.null(L)) Z <- Z %*% L
-        xmat_p <- x_mat
-        for (k in seq_along(avail_preds)) {
-          xmat_p[, k] <- .perturb_predictor(
-            x     = x_mat[, k],
-            sigma = sd_mat[, k],
-            Z_std = Z[, k],
-            dist  = dist_spec[[avail_preds[k]]]
-          )
-        }
-        lp_acc <- lp_acc + as.numeric(xmat_p %*% betas)
-      }
-      lp_mat[i, ] <- int_vals[i] + lp_acc / n_env_draws
-    }
-  }
-
-  lp_mat
-}
-
-# Validate and normalise a driver ensemble (T2). Returns a named list of
+# Validate and normalize a driver ensemble (T2). Returns a named list of
 # numeric [M x H] matrices (M scenarios x H = nrow(newdata) horizon steps),
 # restricted to predictors that are actually in the model.
 .validate_env_ensemble <- function(env_ensemble, pred_names, newdata) {
@@ -1005,58 +913,9 @@ et_predict.brmsfit <- function(model, newdata, ...) {
   mats
 }
 
-# Pathwise driver-ensemble linear predictor (T2). Instead of iid per-observation
-# noise, each posterior draw is paired with a whole covariate TRAJECTORY drawn
-# from a user-supplied driver ensemble (e.g. CMIP members or resampled
-# climatology). Because a trajectory is temporally coherent -- a warm scenario
-# stays warm across the whole horizon -- and ensembles fan out with lead time,
-# the resulting driver variance ACCUMULATES with lead time, unlike iid jitter
-# (which averages out and stays flat). Non-ensemble predictors are held at their
-# newdata values.
-#
-# draws_mat    : [n_perturb x n_params] posterior draws (betas + intercept)
-# newdata      : [H x .] forecast rows; supplies the fixed predictors
-# pred_names   : model predictor names
-# env_ensemble : named list; env_ensemble[[p]] is an [M x H] matrix of scenario
-#                trajectories for driver predictor p
-# scenario_ids : integer vector length n_perturb, the scenario paired with each
-#                draw
-.compute_lp_ensemble <- function(draws_mat, newdata, pred_names,
-                                 env_ensemble, scenario_ids) {
-  n_perturb <- nrow(draws_mat)
-  H         <- nrow(newdata)
-
-  beta_cols   <- paste0("b_", pred_names)
-  avail_betas <- intersect(beta_cols, colnames(draws_mat))
-  avail_preds <- sub("^b_", "", avail_betas)
-  if (length(avail_betas) == 0L) {
-    .et_warn("No beta columns found in draws matrix -- returning zero LP.")
-    return(matrix(0, n_perturb, H))
-  }
-
-  int_vals <- if ("b_Intercept" %in% colnames(draws_mat)) {
-    draws_mat[, "b_Intercept"]
-  } else {
-    rep(0, n_perturb)
-  }
-
-  X_base <- as.matrix(newdata[, avail_preds, drop = FALSE])  # H x P
-  driver_names <- intersect(names(env_ensemble), avail_preds)
-
-  lp_mat <- matrix(NA_real_, n_perturb, H)
-  for (i in seq_len(n_perturb)) {
-    Xi <- X_base
-    m  <- scenario_ids[i]
-    for (p in driver_names) {
-      Xi[, p] <- env_ensemble[[p]][m, ]   # scenario m's trajectory for driver p
-    }
-    lp_mat[i, ] <- int_vals[i] + as.numeric(Xi %*% draws_mat[i, avail_betas])
-  }
-  lp_mat
-}
-
 # Forecast-aware posterior predictive for autocorrelation models
-# (ar()/ma()/arma()/cosy()/unstr()/sar()/car()). brms accumulates the residual
+# (ar()/ma()/arma()/sar()/car(); terms in covariance form are handled in
+# R/cov_forecast.R). brms accumulates the residual
 # autocorrelation variance across a horizon only when the forecast rows
 # CONTINUE the training series; predicting on the forecast rows alone yields a
 # flat, non-accumulating predictive (the variance never grows with lead time).
@@ -1071,7 +930,10 @@ et_predict.brmsfit <- function(model, newdata, ...) {
 # newdata       : forecast rows (predictors + the ar() time index; the response
 #                 column may be absent or NA)
 # draw_ids      : integer draw indices (aligned with the other draw matrices)
-.posterior_predict_forecast <- function(fit, training_data, newdata, draw_ids) {
+# time_gaps     : "fill" to carry the process over steps the time variable skips,
+#                 "ignore" to count rows
+.posterior_predict_forecast <- function(fit, training_data, newdata, draw_ids,
+                                        time_gaps = "fill") {
   resp <- tryCatch(all.vars(brms::brmsterms(fit$formula)$respform),
                    error = function(e) NULL)
   if (is.null(resp) || length(resp) == 0L) {
@@ -1095,16 +957,16 @@ et_predict.brmsfit <- function(model, newdata, ...) {
   for (m in miss) nd[[m]] <- NA
   nd <- nd[, names(training_data), drop = FALSE]
 
-  combined <- rbind(training_data, nd)
-  n_new    <- nrow(newdata)
-  n_all    <- nrow(combined)
-
-  pp_all <- brms::posterior_predict(fit, newdata = combined, draw_ids = draw_ids)
-  pp_all[, (n_all - n_new + 1L):n_all, drop = FALSE]
+  # Steps the time variable skips are carried as rows of their own (see
+  # R/time_steps.R); a series without gaps is the two blocks and nothing else.
+  series <- .forecast_series(fit, training_data, nd, time_gaps)
+  pp_all <- brms::posterior_predict(fit, newdata = series$data,
+                                    draw_ids = draw_ids)
+  pp_all[, series$forecast, drop = FALSE]
 }
 
 # Fold environmental (predictor) uncertainty into the predictive draws by
-# re-centring each posterior-predictive residual on the env-perturbed mean.
+# re-centering each posterior-predictive residual on the env-perturbed mean.
 # Family-general: for draw s and observation i,
 #   y_env^(s) = mu_perturbed^(s) + (pp^(s) - mu^(s))
 # where (pp - mu) is the family residual implied by the UNPERTURBED posterior
@@ -1119,7 +981,7 @@ et_predict.brmsfit <- function(model, newdata, ...) {
 # pp           : [n_draws  x n_obs] unperturbed posterior predictive draws
 # mu_draws     : [n_draws  x n_obs] unperturbed response-scale means
 .inflate_env_predictive <- function(mu_perturbed, pp, mu_draws) {
-  # Draw-for-draw: the residual of draw s is re-centred on the env-perturbed
+  # Draw-for-draw: the residual of draw s is re-centered on the env-perturbed
   # mean of THAT SAME draw s, so
   #   y~_env^(s) = mu_env^(s) + (y^pp,(s) - mu^(s)).
   #
@@ -1362,7 +1224,7 @@ et_predict.brmsfit <- function(model, newdata, ...) {
     # distribution carries beyond the named components. For Gaussian AR(p) this is
     # the accumulation of innovations beyond a single sigma^2; for ARMA / MA /
     # cosy() / sar() / car() it absorbs whatever residual dependence structure
-    # brms is modelling, the part a single-innovation residual_var cannot
+    # brms is modeling, the part a single-innovation residual_var cannot
     # represent.
     #
     # SIGNED, not clamped at zero (changed in 1.4.0). It is a covariance term,
@@ -1581,7 +1443,8 @@ et_predict.brmsfit <- function(model, newdata, ...) {
   get_d <- function(name) {
     v <- disp_draws[[name]]
     if (is.null(v) || all(is.na(v))) return(NULL)
-    v <- v[seq_len(min(n_s, length(v)))]
+    v <- .first_draws(v, n_s)
+    if (is.matrix(v)) return(as.vector(v))   # one value per draw and row
     if (length(v) < n_s) v <- rep_len(v, n_s)
     rep(v, times = n_obs)
   }
@@ -1617,7 +1480,7 @@ et_predict.brmsfit <- function(model, newdata, ...) {
   }
   if (fname == "gamma") {
     shape <- get_d("shape"); if (is.null(shape)) return(NULL)
-    # brms parameterises gamma by (mu, shape): rate = shape / mu.
+    # brms parameterizes gamma by (mu, shape): rate = shape / mu.
     ok <- mu > 0
     if (!all(ok)) return(NULL)
     return(shape_mat(stats::rgamma(N, shape = shape, rate = shape / mu)))
@@ -1647,11 +1510,15 @@ et_predict.brmsfit <- function(model, newdata, ...) {
   get_d <- function(name) {
     v <- disp_draws[[name]]
     if (is.null(v) || all(is.na(v))) return(NULL)
-    v[seq_len(min(n_s, length(v)))]
+    .first_draws(v, n_s)
   }
+  # A dispersion with its own formula has one value per draw and row (a matrix);
+  # otherwise there is one per draw, shared by all rows.
+  by_row <- function(v) if (is.matrix(v)) v else matrix(v, n_s, n_obs)
 
   if (fname %in% c("gaussian", "normal")) {
     sigma <- get_d("sigma")
+    if (is.matrix(sigma)) return(colMeans(sigma^2, na.rm = TRUE))
     v <- if (!is.null(sigma)) mean(sigma^2, na.rm = TRUE) else NA_real_
     return(rep(v, n_obs))
   }
@@ -1660,6 +1527,11 @@ et_predict.brmsfit <- function(model, newdata, ...) {
     sigma <- get_d("sigma")
     nu    <- get_d("nu")
     if (is.null(sigma) || is.null(nu)) return(rep(NA_real_, n_obs))
+    if (is.matrix(sigma) || is.matrix(nu)) {
+      nu <- by_row(nu)
+      nu[!is.na(nu) & nu <= 2] <- NA
+      return(colMeans(by_row(sigma)^2 * nu / (nu - 2), na.rm = TRUE))
+    }
     valid <- !is.na(nu) & nu > 2
     v <- if (any(valid)) {
       mean(sigma[valid]^2 * nu[valid] / (nu[valid] - 2), na.rm = TRUE)
@@ -1688,9 +1560,8 @@ et_predict.brmsfit <- function(model, newdata, ...) {
       .et_warn("negbinomial 'shape' draws not found; falling back to Poisson residual.")
       return(colMeans(mu_draws, na.rm = TRUE))
     }
-    # shape is length n_s; broadcast over n_obs columns via sweep.
     return(colMeans(
-      mu_draws + sweep(mu_draws^2, 1, shape, "/"),
+      mu_draws + mu_draws^2 / by_row(shape),
       na.rm = TRUE
     ))
   }
@@ -1703,7 +1574,7 @@ et_predict.brmsfit <- function(model, newdata, ...) {
       return(colMeans(mu_draws * (1 - mu_draws), na.rm = TRUE))
     }
     return(colMeans(
-      sweep(mu_draws * (1 - mu_draws), 1, 1 + phi, "/"),
+      mu_draws * (1 - mu_draws) / (1 + by_row(phi)),
       na.rm = TRUE
     ))
   }
@@ -1713,7 +1584,7 @@ et_predict.brmsfit <- function(model, newdata, ...) {
     shape <- get_d("shape")
     if (is.null(shape)) return(rep(NA_real_, n_obs))
     return(colMeans(
-      sweep(mu_draws^2, 1, shape, "/"),
+      mu_draws^2 / by_row(shape),
       na.rm = TRUE
     ))
   }
@@ -1742,6 +1613,35 @@ et_predict.brmsfit <- function(model, newdata, ...) {
     shape = get_col("shape"),
     nu    = get_col("nu")
   )
+}
+
+# The first n draws of a dispersion parameter: a vector with one value per draw, or a
+# matrix [draws x rows] when the parameter has a formula of its own.
+.first_draws <- function(v, n) {
+  if (is.null(v)) return(NULL)
+  if (is.matrix(v)) v[seq_len(min(n, nrow(v))), , drop = FALSE]
+  else v[seq_len(min(n, length(v)))]
+}
+
+# Dispersion draws for the rows of newdata. A parameter with a formula of its own,
+# such as sigma in bf(y ~ x, sigma ~ z), has no column in the draws matrix: brms
+# evaluates it, and it comes back as a matrix. One fixed in the formula
+# (bf(y ~ x, sigma = 1)) is a constant.
+.dispersion_draws <- function(fit, newdata, draw_ids, draws_mat,
+                              level_args = list()) {
+  out <- .extract_disp_draws(draws_mat, length(draw_ids))
+  bt  <- tryCatch(brms::brmsterms(fit$formula), error = function(e) NULL)
+  for (name in c("sigma", "phi", "shape", "nu")) {
+    fixed <- bt$fdpars[[name]]$value
+    if (name %in% names(bt$dpars)) {
+      out[[name]] <- do.call(brms::posterior_linpred, c(
+        list(fit, newdata = newdata, draw_ids = draw_ids, dpar = name,
+             transform = TRUE), level_args))
+    } else if (is.numeric(fixed)) {
+      out[[name]] <- rep(fixed, length(draw_ids))
+    }
+  }
+  out
 }
 
 # ******************************************************************************

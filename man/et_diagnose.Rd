@@ -11,7 +11,11 @@ et_diagnose(model, loo = TRUE, ...)
 object.}
 
 \item{loo}{Logical.  Whether to run LOO-CV (can be slow; default
-\code{TRUE}).}
+\code{TRUE}).
+For a fit with absent time steps (see \code{time_gaps} in
+\code{\link{et_fit}}) it uses the likelihood of the observed rows, which
+has a closed form for a Gaussian \code{ar(p = 1)}; for other such fits LOO
+is skipped with a warning.}
 
 \item{...}{Unused.}
 }

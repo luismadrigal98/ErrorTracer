@@ -11,23 +11,23 @@
 #' a temporal-autocorrelation component and a group component when those are
 #' present in \code{decomp} (see \code{\link{decompose_uncertainty}}).  The
 #' iid \code{closure_gap} is deliberately \emph{not} drawn: it is a
-#' diagnostic rather than a source of variance, and a grey remainder bar makes
+#' diagnostic rather than a source of variance, and a gray remainder bar makes
 #' the figure harder to read for no interpretive gain.
 #'
 #' @param decomp A \code{data.frame} from \code{\link{decompose_uncertainty}}
 #'   or directly the \code{$decomposition} slot of an \code{et_prediction}.
 #' @param proportional Logical.  If \code{TRUE} (default), each component is
 #'   shown as a share of the components drawn, so every bar sums to exactly 1
-#'   and the y axis is a true proportion (labelled as a percentage).  For an
+#'   and the y axis is a true proportion (labeled as a percentage).  For an
 #'   autocorrelation model that denominator \emph{is} \code{total_var},
 #'   because \code{temporal_var} is the remainder against it.  For an iid
 #'   model the named components fall short of \code{total_var} by
 #'   \code{closure_gap}, so the bars are shares of the decomposed variance
 #'   rather than of the measured total; the gap is reported in the
 #'   decomposition and by \code{print()}, and a material one raises an
-#'   informational message naming its mean and maximum.  Normalising by
+#'   informational message naming its mean and maximum.  Normalizing by
 #'   \code{total_var} instead would leave iid bars visibly short of 1 on an
-#'   axis labelled "share", which reads as a plotting fault.  If
+#'   axis labeled "share", which reads as a plotting fault.  If
 #'   \code{FALSE}, raw variances are shown.  \code{temporal_var} is signed,
 #'   so a negative component is drawn below the zero line rather than silently
 #'   clamped.
@@ -55,7 +55,7 @@ et_plot_decomposition <- function(decomp, proportional = TRUE,
   # One bar per group puts many observations on one x position. Stacking their
   # per-observation shares would make the bar sum to the NUMBER OF OBSERVATIONS
   # rather than to 1 -- the y axis then reads 16 on a 16-step window while
-  # still being labelled a share. Aggregating first is also the only way the
+  # still being labeled a share. Aggregating first is also the only way the
   # bar can match the share reported in prose, which divides the mean component
   # by the mean total rather than averaging the per-observation ratios.
   if (grouped) {
@@ -69,10 +69,10 @@ et_plot_decomposition <- function(decomp, proportional = TRUE,
     decomp           <- agg
   }
 
-  # Normalise against the sum of the components actually drawn, so the bars are
+  # Normalize against the sum of the components actually drawn, so the bars are
   # true proportions and reach exactly 1. Dividing by total_var instead leaves
   # iid bars short by the closure gap (up to ~13% on real forecasts), which
-  # reads as a plotting error on an axis labelled "share". For an
+  # reads as a plotting error on an axis labeled "share". For an
   # autocorrelation model the two denominators are identical, because
   # temporal_var is defined as the remainder against total_var.
   #
@@ -461,7 +461,7 @@ et_plot_forecast <- function(predictions, observed = NULL,
 #' Plot prior vs posterior distributions for model coefficients
 #'
 #' Overlays prior and posterior density for each predictor coefficient,
-#' visualising how much the data update the priors.
+#' visualizing how much the data update the priors.
 #'
 #' @param model An \code{et_model} object with a non-\code{NULL}
 #'   \code{prior_spec} (from \code{\link{et_fit}} or
@@ -637,7 +637,7 @@ et_plot_coefficients.et_model_list <- function(model) {
 
 #' Plot a sensitivity profile
 #'
-#' Visualises the output of \code{\link{et_sensitivity_profile}}: for each
+#' Visualizes the output of \code{\link{et_sensitivity_profile}}: for each
 #' noise grid point, shows how the \strong{environmental share} of total
 #' variance and the \strong{forecast horizon} respond.  Observed horizons
 #' are drawn as solid points; projected horizons are hollow points;

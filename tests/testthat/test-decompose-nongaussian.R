@@ -48,7 +48,7 @@
 }
 
 # ---------------------------------------------------------------------------
-# Gaussian (identity link) — baseline, should match legacy behaviour
+# Gaussian (identity link) — baseline, should match legacy behavior
 # ---------------------------------------------------------------------------
 
 test_that("Gaussian identity: residual_var equals mean(sigma^2) for all obs", {

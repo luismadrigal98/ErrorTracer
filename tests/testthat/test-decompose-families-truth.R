@@ -90,7 +90,7 @@ test_that("Binomial (logit link) decomposition matches a simulated truth", {
 
   expect_budget_reconciles(dec)
   expect_matches_brute(dec, pred)
-  # Bernoulli variance mu(1-mu) is maximised at mu = 0.5 and bounded by 0.25.
+  # Bernoulli variance mu(1-mu) is maximized at mu = 0.5 and bounded by 0.25.
   expect_true(all(dec$residual_var <= 0.25 + 1e-8))
 })
 

@@ -35,7 +35,7 @@ NULL
 # Numeric helpers
 # ============================================================
 
-#' Standardize a numeric vector (mean-centre, unit-variance)
+#' Standardize a numeric vector (mean-center, unit-variance)
 #'
 #' @param x Numeric vector.
 #' @return Standardized numeric vector. Returns zeros if variance is zero.
@@ -80,7 +80,7 @@ et_theme <- function(base_size = 12) {
 # Internal helpers for et_predict / decomposition
 # ============================================================
 
-# Normalise env_noise to a named list of per-observation SD vectors.
+# Normalize env_noise to a named list of per-observation SD vectors.
 # Each element of the returned list has length n_obs, so every row of
 # newdata can have its own noise SD (enabling time-varying uncertainty).
 #
@@ -205,7 +205,7 @@ et_theme <- function(base_size = 12) {
 # Resolve env_dist into a named character vector (pred_names -> distribution).
 # Accepted forms:
 #   NULL          -- "gaussian" for every predictor (additive Gaussian noise;
-#                    preserves ErrorTracer's legacy behaviour)
+#                    preserves ErrorTracer's legacy behavior)
 #   single string -- apply that distribution to every predictor
 #   named list / named character vector -- per-predictor distribution; any
 #                    predictor not named defaults to "gaussian"
@@ -251,7 +251,7 @@ et_theme <- function(base_size = 12) {
 # standard-normal draws Z_std (already correlation-scaled). The returned
 # vector is the perturbed predictor on its original scale, calibrated so
 # that (approximately) E[perturbed] = x and Var[perturbed] = sigma^2, using
-# the following parameterisations:
+# the following parameterizations:
 #
 #   gaussian  : perturbed = x + Z_std * sigma                      (additive)
 #   lognormal : log(perturbed) ~ N(log(x) - s^2/2, s^2),
@@ -263,10 +263,11 @@ et_theme <- function(base_size = 12) {
 #
 # Correlation across predictors is induced by the latent Z_std (Gaussian
 # copula); the marginal distribution is supplied here. Rows that cannot be
-# parameterised for the requested distribution (e.g. gamma/lognormal with
+# parameterized for the requested distribution (e.g. gamma/lognormal with
 # x <= 0; beta with sigma^2 >= x*(1-x)) are returned unperturbed and a
-# warning is emitted at most once per call.
-.perturb_predictor <- function(x, sigma, Z_std, dist) {
+# warning is emitted at most once per call. `copies` is how many times the rows of
+# the data are repeated in x, so that the warning counts each of them once.
+.perturb_predictor <- function(x, sigma, Z_std, dist, copies = 1L) {
   if (length(sigma) == 1L) sigma <- rep(sigma, length(x))
   if (all(is.na(sigma) | sigma == 0)) return(x)
 
@@ -285,7 +286,7 @@ et_theme <- function(base_size = 12) {
       out[safe] <- stats::qlnorm(u[safe], meanlog = mu, sdlog = sqrt(s2))
     }
     if (any(!safe & sigma > 0 & !is.na(sigma))) {
-      .et_warn("lognormal perturbation skipped for ", sum(!safe),
+      .et_warn("lognormal perturbation skipped for ", sum(!safe) / copies,
                " row(s) with non-positive x.")
     }
     return(out)
@@ -299,7 +300,7 @@ et_theme <- function(base_size = 12) {
       out[safe] <- stats::qgamma(u[safe], shape = shape, rate = rate)
     }
     if (any(!safe & sigma > 0 & !is.na(sigma))) {
-      .et_warn("gamma perturbation skipped for ", sum(!safe),
+      .et_warn("gamma perturbation skipped for ", sum(!safe) / copies,
                " row(s) with non-positive x.")
     }
     return(out)
@@ -314,7 +315,7 @@ et_theme <- function(base_size = 12) {
       out[safe] <- stats::qbeta(u[safe], shape1 = mu * nu,
                                          shape2 = (1 - mu) * nu)
     }
-    n_skip <- sum(!safe & sigma > 0 & !is.na(sigma))
+    n_skip <- sum(!safe & sigma > 0 & !is.na(sigma)) / copies
     if (n_skip > 0) {
       .et_warn("beta perturbation skipped for ", n_skip,
                " row(s) outside (0,1) or with sigma^2 >= x*(1-x).")
@@ -361,7 +362,7 @@ et_theme <- function(base_size = 12) {
 #
 # Primary path: ask brms::brmsterms() and look at $dpars$mu$ac (covers both
 # inline ar()/ma() syntax and the legacy autocor= slot, since brmsterms()
-# normalises both onto $ac). For mvbrmsformula objects, scan each response.
+# normalizes both onto $ac). For mvbrmsformula objects, scan each response.
 # Fallback: regex-scan the deparsed formula for an inline autocor call.
 .formula_has_autocor <- function(formula) {
   if (is.null(formula)) return(FALSE)
@@ -389,7 +390,7 @@ et_theme <- function(base_size = 12) {
 }
 
 # ============================================================
-# Autocorrelation: which brms parameterisation, and can it be predicted?
+# Autocorrelation: which brms parameterization, and can it be predicted?
 # ============================================================
 # brms represents an ar()/ma()/arma() term in one of two ways, and the choice
 # decides whether ErrorTracer can forecast from the fit at all.

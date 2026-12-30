@@ -1,7 +1,7 @@
 # tests/testthat/test-family-predictive.R
 #
 # Covers the two 1.4.0 family fixes (MEE-26-09-888, Reviewer 1's request to
-# generalise the predictive draw beyond the Gaussian case):
+# generalize the predictive draw beyond the Gaussian case):
 #
 #  A. binomial() with trials(n > 1) decomposed on the PROBABILITY scale while
 #     posterior_predict() returns COUNTS. residual_var came back as p(1-p)
@@ -131,7 +131,7 @@ test_that(".family_rng draws inside the support and matches the variance functio
   expect_equal(apply(out, 2, var), rep(4, 3L), tolerance = 0.12)
   expect_equal(colMeans(out), c(0, 10, -5), tolerance = 0.2)
 
-  # Gamma: brms parameterises by (mu, shape), so Var = mu^2 / shape.
+  # Gamma: brms parameterizes by (mu, shape), so Var = mu^2 / shape.
   out <- ErrorTracer:::.family_rng(list(family = "gamma", link = "log"),
                                    mk(c(3, 3, 3)), .disp(n_s, shape = rep(6, n_s)))
   expect_true(all(out > 0))

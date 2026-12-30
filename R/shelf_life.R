@@ -90,10 +90,12 @@
 #'   Set to \code{Inf} to disable the cap.  Default \code{10}.
 #' @param min_run Integer.  Number of \emph{consecutive} uninformative
 #'   periods required before the threshold counts as crossed (default
-#'   \code{2}).  Guards against a single noisy period manufacturing a
+#'   \code{2}).  Consecutive means neighboring forecasts, whatever the time
+#'   between them: crossings in 2006 and 2015 count as a run of two when no
+#'   forecast lies in between.  Guards against a single noisy period manufacturing a
 #'   horizon when the ratio hovers near \code{threshold}.  Set
 #'   \code{min_run = 1} to recover the pre-1.3.1 first-exceedance
-#'   behaviour; raise it for noisier series.
+#'   behavior; raise it for noisier series.
 #' @param projection_alpha Numeric.  Significance level for the one-sided
 #'   test that the fitted ratio-vs-time slope is positive (default
 #'   \code{0.05}).  A slope can clear \code{min_slope_for_projection} while
@@ -101,7 +103,7 @@
 #'   yields a confident-looking crossing time whose interval may span
 #'   centuries and include the past.  When the slope fails this test the
 #'   result is reported as a lower bound instead of a projection.  Set to
-#'   \code{1} to disable the test and recover the pre-1.3.1 behaviour.
+#'   \code{1} to disable the test and recover the pre-1.3.1 behavior.
 #' @param ... Unused.
 #' @param plausible_range Deprecated.  Use \code{response_scale} instead.
 #'
@@ -129,6 +131,10 @@
 #'     \item{\code{horizon_by_group}}{For grouped objects: named list of
 #'       per-group horizon lists.}
 #'     \item{\code{threshold}}{The threshold value used.}
+#'     \item{\code{origin}}{The time of the last training observation, when the
+#'       training data hold \code{time_col}; \code{\link{et_shelf_life_pool}}
+#'       counts lead time from it.  For grouped objects,
+#'       \code{origin_by_group}.}
 #'   }
 #'
 #' @examples
@@ -243,6 +249,7 @@ shelf_life.et_prediction_list <- function(predictions,
                                           ...,
                                           plausible_range = NULL) {
   horizon_by_group <- list()
+  origin_by_group  <- list()
 
   parts <- lapply(names(predictions$predictions), function(g) {
     pred <- predictions$predictions[[g]]
@@ -266,12 +273,14 @@ shelf_life.et_prediction_list <- function(predictions,
       projection_alpha = projection_alpha
     )
     horizon_by_group[[g]] <<- attr(sl, "horizon")
+    origin_by_group[[g]]  <<- attr(sl, "origin")
     cbind(data.frame(group = g, stringsAsFactors = FALSE), sl)
   })
 
   result <- do.call(rbind, Filter(Negate(is.null), parts))
   result <- structure(result, class = c("et_shelf_life", "data.frame"))
   attr(result, "horizon_by_group") <- horizon_by_group
+  attr(result, "origin_by_group") <- origin_by_group
   attr(result, "threshold") <- threshold
   result
 }
@@ -366,7 +375,28 @@ shelf_life.default <- function(predictions, ...) {
   result <- structure(result_df, class = c("et_shelf_life", "data.frame"))
   attr(result, "horizon") <- horizon
   attr(result, "threshold") <- threshold
+  attr(result, "origin") <- .forecast_origin(predictions, time_col, time_vals)
   result
+}
+
+# When the forecast was issued: the time of the last training row with an observed
+# response, on the time axis of the shelf life. Without a time axis the forecast rows
+# are numbered from 1, and the origin is 0. NULL when the training data do not say,
+# or say something that cannot be the origin (it has to precede the forecasts).
+.forecast_origin <- function(predictions, time_col, times) {
+  if (is.null(time_col) || !time_col %in% colnames(predictions$newdata)) return(0)
+  data <- predictions$model$data
+  if (!is.data.frame(data) || !time_col %in% names(data)) return(NULL)
+  seen <- data[[time_col]]
+  resp <- tryCatch(.resolve_response_col(NULL, predictions$model),
+                   error = function(e) NULL)
+  if (!is.null(resp) && resp %in% names(data)) seen <- seen[!is.na(data[[resp]])]
+  seen <- seen[!is.na(seen)]
+  if (.time_kind(seen) == "label" || .time_kind(seen) != .time_kind(times) ||
+      !length(seen) || !isTRUE(max(seen) < min(times))) {
+    return(NULL)
+  }
+  max(seen)
 }
 
 # Extract the logical skill gate from an et_skill_score() table (or a bare
@@ -402,7 +432,7 @@ shelf_life.default <- function(predictions, ...) {
 
 # First index at which `min_run` consecutive periods are all uninformative.
 # Returns NA_integer_ when no such run exists. min_run = 1 reproduces the
-# historical first-exceedance behaviour.
+# historical first-exceedance behavior.
 .first_sustained_index <- function(uninformative, min_run) {
   n <- length(uninformative)
   if (n == 0L) return(NA_integer_)

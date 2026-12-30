@@ -6,7 +6,7 @@
 #' training window as much as of the system: it inherits whatever was
 #' idiosyncratic about the final training years.  Established practice in
 #' ecological forecast evaluation is to issue forecasts repeatedly from rolling
-#' origins and summarise skill indexed by \strong{both} origin and lead time
+#' origins and summarize skill indexed by \strong{both} origin and lead time
 #' (Dietze 2017; Thomas et al. 2020; Petchey et al. 2015).  This function does
 #' the pooling half of that: given the horizons obtained at several origins, it
 #' returns a horizon with an interval rather than a point.
@@ -31,9 +31,22 @@
 #'   forecast origin, in any order), or a \code{data.frame} with columns
 #'   \code{lead} (numeric horizon in lead time) and \code{censored} (logical,
 #'   \code{TRUE} when the forecast was still informative at the last available
-#'   lead).  A \code{group} column, when present, is summarised separately.
+#'   lead).  A \code{group} column, when present, is summarized separately.
 #' @param conf_level Confidence level for the Kaplan--Meier interval on the
 #'   median horizon (default \code{0.95}).
+#' @param origin_time For a list of \code{et_shelf_life} objects, the time each
+#'   forecast was issued: a vector with one element per object, on the scale of
+#'   their \code{time_col}.  Needed only when the objects do not know it, as with
+#'   predictions from \code{\link{as_et_prediction}}.
+#'
+#' @section Lead time:
+#' The lead is the time from the last training observation to the crossing, or to
+#' the last forecast of a censored origin, in the units of \code{time_col}: days
+#' for dates, seconds for date-times, and forecast rows without a
+#' \code{time_col}.  \code{\link{shelf_life}} reads the last training time from
+#' the training data.  When neither that nor \code{origin_time} is available,
+#' evenly spaced forecasts are assumed to start one step after training, with a
+#' message, and unevenly spaced ones are an error.
 #'
 #' @return A \code{data.frame}, one row per group (or a single row when
 #'   ungrouped), with columns:
@@ -64,8 +77,9 @@
 #' Petchey, O. L. \emph{et al.} (2015) The ecological forecast horizon, and
 #' examples of its uses and determinants. \emph{Ecology Letters} 18:597--611.
 #' @export
-et_shelf_life_pool <- function(horizons, conf_level = 0.95) {
-  df <- .as_horizon_frame(horizons)
+et_shelf_life_pool <- function(horizons, conf_level = 0.95,
+                               origin_time = NULL) {
+  df <- .as_horizon_frame(horizons, origin_time)
 
   if (!nrow(df)) {
     stop("No forecast origins supplied.")
@@ -87,34 +101,79 @@ et_shelf_life_pool <- function(horizons, conf_level = 0.95) {
 }
 
 # Coerce the accepted input forms to a data.frame of (lead, censored[, group]).
-.as_horizon_frame <- function(horizons) {
-  if (is.data.frame(horizons)) return(horizons)
-
-  if (is.list(horizons)) {
-    rows <- lapply(seq_along(horizons), function(i) {
-      sl <- horizons[[i]]
-      hor <- attr(sl, "horizon")
-      if (is.null(hor)) {
-        stop("Element ", i, " of `horizons` has no horizon attribute; ",
-             "supply objects returned by shelf_life().")
-      }
-      observed <- identical(hor$type, "observed")
-      # Lead time = position of the crossing among the forecast rows. Falls back
-      # to the number of rows when censored (the last lead still informative).
-      lead <- if (observed && !is.null(hor$value)) {
-        match(hor$value, sort(unique(sl$time)))
-      } else {
-        length(unique(sl$time))
-      }
-      data.frame(origin   = names(horizons)[i] %||% as.character(i),
-                 lead     = as.numeric(lead),
-                 censored = !observed,
-                 stringsAsFactors = FALSE)
-    })
-    return(do.call(rbind, rows))
+.as_horizon_frame <- function(horizons, origin_time = NULL) {
+  if (is.data.frame(horizons)) {
+    if (!is.null(origin_time)) {
+      stop("origin_time applies to a list of shelf_life() objects; a data.frame ",
+           "gives the lead times themselves.")
+    }
+    return(horizons)
+  }
+  if (!is.list(horizons)) {
+    stop("`horizons` must be a list of et_shelf_life objects or a data.frame.")
+  }
+  if (!is.null(origin_time) &&
+      (length(origin_time) != length(horizons) || anyNA(origin_time))) {
+    stop("origin_time must give one time per element of `horizons` (",
+         length(horizons), "), without missing values.")
   }
 
-  stop("`horizons` must be a list of et_shelf_life objects or a data.frame.")
+  assumed <- FALSE
+  rows <- lapply(seq_along(horizons), function(i) {
+    sl  <- horizons[[i]]
+    hor <- attr(sl, "horizon")
+    if (is.null(hor)) {
+      stop("Element ", i, " of `horizons` has no horizon attribute; ",
+           "supply objects returned by shelf_life().")
+    }
+    origin <- if (!is.null(origin_time)) origin_time[[i]] else attr(sl, "origin")
+    if (is.null(origin)) {
+      origin  <- .origin_from_spacing(sl$time, i)
+      assumed <<- TRUE
+    }
+    kind <- .time_kind(sl$time)
+    if (kind != "label" && .time_kind(origin) != kind) {
+      stop("The origin of element ", i, " must be a ", kind,
+           ", as its forecast times are.")
+    }
+    # Numbers before subtracting: the difference of two date-times comes in units
+    # of its own choosing. Days for dates, seconds for date-times.
+    time     <- if (kind == "label") seq_along(sl$time) else as.numeric(sl$time)
+    observed <- identical(hor$type, "observed") && !is.null(hor$value)
+    # A censored origin is known to be informative up to its last forecast.
+    end  <- if (!observed) max(time) else time[match(hor$value, sl$time)]
+    lead <- end - as.numeric(origin)
+    if (!isTRUE(min(time) > as.numeric(origin))) {
+      stop("The origin of element ", i, " is not before its first forecast.")
+    }
+    data.frame(origin   = names(horizons)[i] %||% as.character(i),
+               lead     = lead,
+               censored = !observed,
+               stringsAsFactors = FALSE)
+  })
+  if (assumed) {
+    .et_info("et_shelf_life_pool(): the time of the last training observation is ",
+             "not known for every origin, so each of those forecasts is assumed ",
+             "to start one step after training. If that is wrong, supply ",
+             "origin_time.")
+  }
+  do.call(rbind, rows)
+}
+
+# The origin of a forecast that does not carry it: one step before the first row,
+# when the rows are evenly spaced (within 10%, so that months and years pass).
+.origin_from_spacing <- function(time, i) {
+  if (.time_kind(time) == "label") return(0)
+  at   <- sort(unique(time))
+  gap  <- diff(as.numeric(at))
+  step <- if (length(gap)) mean(gap) else 1
+  if (any(abs(gap / step - 1) > 0.1)) {
+    stop("The forecasts of element ", i, " are unevenly spaced and it does not ",
+         "say when training ended, so its lead times cannot be worked out. ",
+         "Supply origin_time, the time of the last training observation of each ",
+         "element, or keep the time column in the training data.")
+  }
+  at[1L] - step
 }
 
 .pool_one_group <- function(d, conf_level) {

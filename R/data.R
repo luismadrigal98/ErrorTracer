@@ -17,11 +17,11 @@
 #'       \item{year}{Integer. Calendar year.}
 #'       \item{cluster_id}{Character. SNP cluster identifier: \code{"A"} or
 #'         \code{"B"}.}
-#'       \item{Tmean}{Numeric. Standardised mean growing-season temperature
-#'         (original unit: °C; standardised using training-period mean and SD).}
-#'       \item{PPT}{Numeric. Standardised total growing-season precipitation
+#'       \item{Tmean}{Numeric. Standardized mean growing-season temperature
+#'         (original unit: °C; standardized using training-period mean and SD).}
+#'       \item{PPT}{Numeric. Standardized total growing-season precipitation
 #'         (original unit: mm).}
-#'       \item{SWE}{Numeric. Standardised peak snow water equivalent
+#'       \item{SWE}{Numeric. Standardized peak snow water equivalent
 #'         (original unit: mm).}
 #'       \item{z_diff}{Numeric. Simulated allele-frequency change on the
 #'         arcsin-sqrt scale (\eqn{\arcsin(\sqrt{f})} transformation).
@@ -29,7 +29,7 @@
 #'         [\eqn{-1}, 1] constraint; the response scale should be derived
 #'         from the training data or from the theoretical bounds
 #'         (\eqn{[0,\, \pi/2]}\ on the arcsin scale).}
-#'       \item{d1, \dots, d10}{Numeric. Ten independent standardised nuisance
+#'       \item{d1, \dots, d10}{Numeric. Ten independent standardized nuisance
 #'         predictors with zero true effect on \code{z_diff}.}
 #'     }
 #'   }
@@ -37,7 +37,7 @@
 #'     \code{data.frame} with 30 rows and 15 columns (2 clusters \eqn{\times}
 #'     15 forecast years, 2020–2034).  Same columns as \code{train} except
 #'     \code{z_diff} is absent — these are the prediction targets.  Predictors
-#'     are standardised using the training-period statistics stored in
+#'     are standardized using the training-period statistics stored in
 #'     \code{standardization}.
 #'   }
 #'   \item{\code{validation}}{
@@ -60,7 +60,7 @@
 #'   }
 #'   \item{\code{env_noise}}{
 #'     Named \code{list} of length 13.  Suggested per-predictor environmental
-#'     noise SDs (on the standardised scale) for use with the \code{env_noise}
+#'     noise SDs (on the standardized scale) for use with the \code{env_noise}
 #'     argument of \code{\link{et_predict}}: \code{Tmean = 0.30},
 #'     \code{PPT = 0.20}, \code{SWE = 0.15}, and \code{0} for each of
 #'     \code{d1}, \dots, \code{d10}.
@@ -68,8 +68,8 @@
 #'   \item{\code{standardization}}{
 #'     Named \code{list} with one element per predictor.  Each element is a
 #'     named numeric vector \code{c(mean = ..., sd = ...)} giving the
-#'     training-period statistics used to standardise the data.  Needed if you
-#'     wish to back-transform predictions to the original (unstandardised)
+#'     training-period statistics used to standardize the data.  Needed if you
+#'     wish to back-transform predictions to the original (unstandardized)
 #'     scale with \code{\link{unstandardize}}.
 #'   }
 #'   \item{\code{description}}{
@@ -87,10 +87,10 @@
 #' component, so that the three predictors have only mild pairwise
 #' correlation (|R| < 0.2 on the training subset).  This makes all
 #' regression coefficients reliably identifiable in a single replicate.
-#' All predictors are standardised using training-period statistics only.
+#' All predictors are standardized using training-period statistics only.
 #'
 #' In addition to the three real climate predictors, the dataset includes
-#' ten independent standardised nuisance predictors \code{d1}, ..., \code{d10}
+#' ten independent standardized nuisance predictors \code{d1}, ..., \code{d10}
 #' with zero true effect on the response.  They give the regularized-prior
 #' extraction step a real selection job: cv.glmnet (alpha = 0.5) is expected
 #' to identify the three real predictors and shrink the ten dummies toward

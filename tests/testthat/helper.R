@@ -53,3 +53,16 @@ expect_budget_closes <- function(dec, pred = NULL, n_eff = NULL,
 }
 
 `%||%` <- function(x, y) if (is.null(x)) y else x
+
+# The linear predictor and the shift function of a model with plain columns only, from
+# a synthetic draws matrix: what et_predict() takes from brms, without a fit.
+plain_lp <- function(draws_mat, newdata, preds) {
+  draws_mat[, "b_Intercept"] +
+    draws_mat[, paste0("b_", preds), drop = FALSE] %*%
+    t(as.matrix(newdata[, preds, drop = FALSE]))
+}
+plain_shift <- function(draws_mat, newdata, preds) {
+  .driver_shift(list(formula = brms::bf(stats::reformulate(preds, "y"))), newdata,
+                preds, .model_drivers(list(formula = brms::bf(
+                  stats::reformulate(preds, "y"))), newdata), draws_mat)
+}

@@ -45,7 +45,7 @@ test_that("with no censoring the pooled median equals the plain median", {
   expect_equal(out$median_lead, stats::median(h$lead))
 })
 
-test_that("groups are summarised separately", {
+test_that("groups are summarized separately", {
   h <- data.frame(
     group    = rep(c("DM", "PP"), each = 5),
     lead     = c(16, 13, 11, 8, 5,  2, 3, 2, 3, 3),
@@ -81,4 +81,52 @@ test_that("empty input errors rather than returning a bare NA", {
   expect_error(et_shelf_life_pool(data.frame(lead = numeric(0),
                                              censored = logical(0))),
                "No forecast origins")
+})
+
+# ── Lead time is time, not rows ─────────────────────────────────────────────
+
+# A shelf life with a known ratio per forecast, from draws made outside brms.
+.limit <- function(time, ratio, train = NULL) {
+  n <- 2000
+  y <- vapply(ratio, function(w) {
+    stats::qnorm((sample(n) - 0.5) / n, 0, w / (2 * stats::qnorm(0.95)))
+  }, numeric(n))
+  p <- as_et_prediction(y, matrix(0, n, length(time)),
+                        newdata = data.frame(when = time))
+  if (!is.null(train)) p$model$data <- data.frame(when = train)
+  suppressMessages(shelf_life(p, response_scale = c(0, 1), threshold = 1,
+                              time_col = "when"))
+}
+.uneven <- c(1, 2, 9, 10)
+
+test_that("the lead runs from the last training observation, in units of time", {
+  set.seed(1)
+  crossing <- c(0.5, 0.6, 1.2, 1.3)
+  origins  <- lapply(2000:2004, function(o) {
+    .limit(o + .uneven, crossing, train = (o - 5):o)
+  })
+  expect_equal(attr(origins[[1]], "origin"), 2000)
+  out <- et_shelf_life_pool(origins)
+  expect_equal(c(out$median_lead, out$min_lead, out$max_lead), c(9, 9, 9))
+  # A censored origin counts to its last forecast, in the same units.
+  open <- .limit(2000 + .uneven, rep(0.5, 4), train = 1995:2000)
+  expect_equal(.as_horizon_frame(list(open))$lead, 10)
+  # Dates: days, whatever units a difference of dates would print in.
+  day <- as.Date("2020-01-01")
+  dated <- .limit(day + c(30, 60, 100), c(0.5, 1.2, 1.3), train = day - 1:3 + 1)
+  expect_equal(.as_horizon_frame(list(dated))$lead, 60)
+})
+
+test_that("an unknown origin is supplied, assumed from even spacing, or an error", {
+  set.seed(1)
+  crossing <- c(0.5, 0.6, 1.2, 1.3)
+  uneven   <- list(.limit(2000 + .uneven, crossing), .limit(2001 + .uneven, crossing))
+  expect_error(et_shelf_life_pool(uneven), "origin_time")
+  expect_equal(et_shelf_life_pool(uneven, origin_time = 2000:2001)$median_lead, 9)
+  expect_error(et_shelf_life_pool(uneven, origin_time = 2000), "one time per element")
+  expect_error(et_shelf_life_pool(uneven, origin_time = c(2000, 2005)),
+               "not before its first forecast")
+  even <- list(.limit(2000 + c(5, 10, 15, 20), crossing))
+  expect_message(out <- et_shelf_life_pool(even), "one step after training")
+  expect_equal(out$median_lead, 15)
 })

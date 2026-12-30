@@ -32,10 +32,10 @@ predictor and a single response. The box gives the *intuition* in a
 compressed form. This vignette is the long-form companion: same
 example, same numbers, but with the code, the math, and the diagnostic
 plots laid out one stage at a time so a reader new to Bayesian
-modelling can follow along, run it, and modify it.
+modeling can follow along, run it, and modify it.
 
 The whole example fits one model: phenology shift (days) as a
-function of a single standardised temperature anomaly. We *know* the
+function of a single standardized temperature anomaly. We *know* the
 data-generating coefficients because we simulate the data ourselves
 — so you can see how well each stage recovers what was put in.
 
@@ -60,7 +60,7 @@ n_train       <- 12L      # 12 training years
 true_beta     <- 4.0      # days of phenology shift per SD of temperature
 true_sigma    <- 1.5      # residual SD (days)
 true_alpha    <- 0.0      # intercept
-warming_slope <- 0.15     # SD of standardised temperature per year
+warming_slope <- 0.15     # SD of standardized temperature per year
 year0         <- 2000L    # year at which the trend is referenced to zero
 
 years_train <- year0 + seq_len(n_train) - 1L  # 2000..2011
@@ -82,11 +82,11 @@ everything below should recover something close to this.
 `extract_priors()` is the bridge from a "fast, regularized" world to
 a "slow, Bayesian" world. The recipe works for `lm`, `glm`,
 `cv.glmnet`, and `ranger`: with the default `shrinkage = "zero"`, it
-centres the prior at zero and scales the prior SD by the coefficient
+centers the prior at zero and scales the prior SD by the coefficient
 magnitude (`multiplier * |coef|`, floored at `min_sd`), avoiding
 prior/likelihood double-use of the point estimate; with
-`shrinkage = "estimate"`, it centres the prior at the point estimate
-and scales the SD by the standard error (or by the regularised
+`shrinkage = "estimate"`, it centers the prior at the point estimate
+and scales the SD by the standard error (or by the regularized
 coefficient magnitude, for `glmnet`).
 
 ```{r}
@@ -97,7 +97,7 @@ priors
 ```
 
 Concretely, with $m = 2$ (the `multiplier` default),
-$\sigma_{\min} = 0.1$, and `shrinkage = "zero"`, the regularising
+$\sigma_{\min} = 0.1$, and `shrinkage = "zero"`, the regularizing
 prior on $\beta$ is
 
 $$
@@ -109,7 +109,7 @@ $$
 (or, with `shrinkage = "estimate"`,
 $\mathcal{N}(\hat\beta_{\text{lm}}, [\max(2\cdot\mathrm{SE}, \sigma_{\min})]^2)$).
 For our simulated data, $\hat\beta_{\text{lm}} \approx 4.60$ with
-$\mathrm{SE} \approx 0.53$, so the wide regularising prior leaves the
+$\mathrm{SE} \approx 0.53$, so the wide regularizing prior leaves the
 likelihood free to locate $\beta$ while bounding its scale.
 
 # Stage 2: Bayesian refit with the informed prior
@@ -136,7 +136,7 @@ c(mean = mean(beta_draws), sd = sd(beta_draws))
 
 For our seed, the posterior collapses to $\beta \approx 4.01$ with SD
 $\approx 0.38$. The data didn't drag the prior very far because the
-prior was *already* centred on the lm estimate — but the posterior
+prior was *already* centered on the lm estimate — but the posterior
 SD is sharper than the prior SD, which is the regular Bayesian
 shrinkage we wanted.
 
@@ -270,7 +270,7 @@ Two limits of this minimal walk-through deserve flagging:
 - **Small $n$, single predictor.** With 12 observations and one
   driver, the Bayesian fit is doing real work — informative priors
   matter. Real workflows usually have larger $n$, multiple correlated
-  predictors, and a regularised feature-selection step (elastic net)
+  predictors, and a regularized feature-selection step (elastic net)
   upstream of `extract_priors()`. The fundamental decomposition is
   the same.
 - **No grouping.** `et_fit(..., grouping = "g")` runs the same

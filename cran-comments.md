@@ -61,7 +61,7 @@ the variance accounting. Bare Stan objects are refused with the
 carry neither the family, the formula, nor the training data the decomposition
 reads.
 
-Three changes to plot output. `et_plot_decomposition(proportional = TRUE)` now normalises each component by the components actually drawn, so the bars are true shares summing to 1 and the axis is a percentage; previously it divided by `total_var` while drawing only the named components, which left iid bars short of 1 by the closure gap. Tick labels are now angled based on the labels themselves rather than on the x variable, so long group names no longer collide.
+Three changes to plot output. `et_plot_decomposition(proportional = TRUE)` now normalizes each component by the components actually drawn, so the bars are true shares summing to 1 and the axis is a percentage; previously it divided by `total_var` while drawing only the named components, which left iid bars short of 1 by the closure gap. Tick labels are now angled based on the labels themselves rather than on the x variable, so long group names no longer collide.
 
 Two further changes to plot output. `et_plot_*()` no longer sets a default title: these figures are made for manuscripts, where the caption is typeset by the journal, and a title in the image duplicates it. Axis labels, legend titles and facet strips are unchanged, and a title is still available through `+ labs(title = )`.
 
@@ -76,7 +76,7 @@ defined or imported, so those calls resolved only on R >= 4.4.0, where base R
 supplies it. `DESCRIPTION` declares R (>= 4.1.0), so the package would have
 failed on the oldrel CRAN checks. It is now defined in `R/utils.R`.
 
-## 1.4.1 — a prediction was not reproducible, and a plot axis was mislabelled
+## 1.4.1 — a prediction was not reproducible, and a plot axis was mislabeled
 
 * **`et_predict()` drew from the ambient random stream.** The
   posterior-predictive draw and the driver perturbation both consume R's RNG
@@ -92,11 +92,11 @@ failed on the oldrel CRAN checks. It is now defined in `R/utils.R`.
   here never reruns anyone else's draws.
 
 * **`et_plot_decomposition(group_col = )` plotted a sum of shares on an axis
-  labelled as a share.** Each component was divided by its own row's
+  labeled as a share.** Each component was divided by its own row's
   `total_var` and the rows were then stacked at one x position per group, so a
-  group with `H` observations produced a bar of height `H`. The colour
+  group with `H` observations produced a bar of height `H`. The color
   proportions were unaffected — the picture was right and the axis was not.
-  Rows are now aggregated before normalising, which also makes the bar equal
+  Rows are now aggregated before normalizing, which also makes the bar equal
   the variance-weighted share that the package's own summaries report.
 
 * **`et_plot_shelf_life()`** gained `max_ratio`, applied through

@@ -33,7 +33,7 @@ test_that("an isolated excursion is not promoted to a horizon", {
   expect_match(h$description, "isolated exceedance", fixed = TRUE)
 })
 
-test_that("min_run = 1 reproduces the pre-1.3.1 first-exceedance behaviour", {
+test_that("min_run = 1 reproduces the pre-1.3.1 first-exceedance behavior", {
   dm <- c(0.935, 0.902, 0.894, 0.860, 0.921, 0.885, 0.965, 0.901,
           0.938, 0.975, 0.949, 1.038, 0.921, 0.854, 0.902, 0.942)
   h <- ErrorTracer:::.compute_horizon(make_sl_df(dm), threshold = 1.0,

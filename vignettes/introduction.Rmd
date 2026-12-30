@@ -60,7 +60,7 @@ The package provides a seven-step pipeline:
 | 6 | `shelf_life()` / `et_shelf_life_pool()` | Forecast horizon / shelf-life analysis & rolling-origin pooling |
 | 7 | `et_calibrate()`, `et_pit()`, `et_skill_score()` | Coverage, PIT calibration, and CRPS skill against nulls |
 
-Visualisation functions (`et_plot_*`) return `ggplot2` objects at every step.
+Visualization functions (`et_plot_*`) return `ggplot2` objects at every step.
 
 ## The simulated dataset
 
@@ -81,10 +81,10 @@ predictors `d1`..`d10` with zero true effect).
 
 | Predictor | Description | Units (raw) |
 |---|---|---|
-| `Tmean` | Mean growing-season temperature | °C (standardised) |
-| `PPT`   | Total growing-season precipitation | mm (standardised) |
-| `SWE`   | Peak snow water equivalent | mm (standardised) |
-| `d1`..`d10` | Ten independent nuisance predictors (zero true effect) | standardised |
+| `Tmean` | Mean growing-season temperature | °C (standardized) |
+| `PPT`   | Total growing-season precipitation | mm (standardized) |
+| `SWE`   | Peak snow water equivalent | mm (standardized) |
+| `d1`..`d10` | Ten independent nuisance predictors (zero true effect) | standardized |
 
 The dataset has a training period (1920–2019, 100 years per cluster) and a
 forecast period (2020–2034, 15 years per cluster).  The forecast climate is
@@ -163,7 +163,7 @@ et_sim$true_params
 head(et_sim$forecast[et_sim$forecast$cluster_id == "A", 1:5])
 ```
 
-## Visualise the training data
+## Visualize the training data
 
 ```{r plot-training-data, fig.cap="Simulated allele-frequency change over the training period."}
 ggplot(et_sim$train, aes(x = year, y = z_diff, colour = cluster_id)) +
@@ -177,7 +177,7 @@ ggplot(et_sim$train, aes(x = year, y = z_diff, colour = cluster_id)) +
   et_theme()
 ```
 
-```{r plot-predictors, fig.cap="Standardised climate predictors over the training and forecast periods."}
+```{r plot-predictors, fig.cap="Standardized climate predictors over the training and forecast periods."}
 # Climate predictors over the full period — warming trend visible in Tmean
 all_years <- rbind(
   transform(et_sim$train[et_sim$train$cluster_id == "A",
@@ -199,7 +199,7 @@ ggplot(all_long, aes(x = year, y = value,
   geom_point(size = 1.8) +
   facet_wrap(~ predictor, ncol = 3) +
   labs(
-    x      = "Year", y = "Standardised value", colour = "Period"
+    x      = "Year", y = "Standardized value", colour = "Period"
   ) +
   et_theme()
 ```
@@ -214,7 +214,7 @@ clusters simultaneously using the `grouping` argument.
 ## Step 1 — Elastic net for prior extraction
 
 We fit a cross-validated elastic net (`alpha = 0.5`) on the training data.
-The elastic net performs regularised estimation (and variable selection when
+The elastic net performs regularized estimation (and variable selection when
 nuisance predictors `d1`..`d10` are included) and provides coefficient
 magnitudes that scale the priors in the subsequent Bayesian model.
 
@@ -252,9 +252,9 @@ plot(cv_fit_A)
 
 `extract_priors()` converts the elastic net coefficients into a `brmsprior`
 object.  With the default `shrinkage = "zero"`, each coefficient's prior is
-centred at zero with SD set to `multiplier × |coef|` (floored at `min_sd`) —
-a regularising prior whose scale is data-informed without reusing the point
-estimate as a prior mean (pass `shrinkage = "estimate"` to centre the priors
+centered at zero with SD set to `multiplier × |coef|` (floored at `min_sd`) —
+a regularizing prior whose scale is data-informed without reusing the point
+estimate as a prior mean (pass `shrinkage = "estimate"` to center the priors
 on the fitted coefficients, or use `et_priors_split()` to fit the first stage
 on a disjoint subset of rows).
 
@@ -281,7 +281,7 @@ print(prior_spec_A)
 
 The prior SDs (1.00 for Tmean, 0.54 for PPT, 0.34 for SWE) reflect the
 `multiplier = 2` setting — wide enough for the likelihood to dominate on
-strong effects while regularising smaller ones.
+strong effects while regularizing smaller ones.
 
 > **Design note:** The intercept is excluded from the informed coefficient
 > priors, and `intercept_prior_sd = NULL` (default) lets `brms` use its
@@ -551,7 +551,7 @@ print(cal_A)
 
 The 80% CI achieves exactly nominal coverage.  The 90% and 95% CIs are
 slightly over-conservative (all 5 held-out values fall inside), which is
-expected with only 5 validation observations and regularising priors.  Coverage
+expected with only 5 validation observations and regularizing priors.  Coverage
 estimates based on n = 5 have high sampling variance; the important result is
 that no CI is systematically under-covering.
 
@@ -561,7 +561,7 @@ et_plot_calibration(cal_A)
 
 ---
 
-# Visualisations
+# Visualizations
 
 ## Forecast fan chart
 
@@ -584,7 +584,7 @@ observed values fall within the 95% CI.
 et_plot_prior_posterior(fit_A, max_preds = 3L)
 ```
 
-Each panel overlays the prior density (grey, wide) with the posterior density
+Each panel overlays the prior density (gray, wide) with the posterior density
 (blue, narrower).  A tightly shifted posterior means the data are informative;
 a posterior that closely mirrors the prior means that the likelihood has little
 leverage on that coefficient.  `Tmean` shows the largest update, consistent
@@ -600,7 +600,7 @@ Red crosses mark the elastic-net estimates used as prior means.  The Bayesian
 posterior means (blue points) with their 95% CIs show how the likelihood
 shifted the estimates.  For all three predictors the posterior is pulled
 slightly toward zero relative to the elastic-net estimate, reflecting
-regularisation by the wide but informative priors.
+regularization by the wide but informative priors.
 
 ---
 
@@ -799,14 +799,14 @@ pass growing noise SDs directly.
 
 ```{r gcm-workflow, eval = FALSE}
 # Suppose you have GCM ensemble-mean predictors for 2025-2075,
-# standardised using your training-period statistics.
+# standardized using your training-period statistics.
 gcm_years <- 2025:2075
 
 gcm_df <- data.frame(
   year  = gcm_years,
-  Tmean = ...,    # standardised GCM ensemble-mean temperature
-  PPT   = ...,    # standardised GCM ensemble-mean precipitation
-  SWE   = ...     # standardised GCM ensemble-mean snowpack
+  Tmean = ...,    # standardized GCM ensemble-mean temperature
+  PPT   = ...,    # standardized GCM ensemble-mean precipitation
+  SWE   = ...     # standardized GCM ensemble-mean snowpack
 )
 
 # GCM ensemble spread (SD across runs) grows roughly linearly with time.
@@ -903,18 +903,18 @@ print(prior_lm_A)
 In this case the OLS and elastic-net estimates on the three true predictors
 are very close, so the two prior specifications lead to nearly identical
 posteriors.  The key advantage of the elastic-net pathway arises when candidate
-nuisance predictors (`d1`..`d10`) are included and regularisation is needed to
+nuisance predictors (`d1`..`d10`) are included and regularization is needed to
 screen them out.
 
 ---
 
-# Standardising and back-transforming
+# Standardizing and back-transforming
 
 The `standardization` slot stores the training-period mean and SD for each
 predictor, enabling back-transformation to original units with `unstandardize()`.
 
 ```{r back-transform}
-# Standardisation constants used when generating et_sim
+# Standardization constants used when generating et_sim
 et_sim$standardization
 # $Tmean
 #      mean        sd
@@ -943,7 +943,7 @@ This vignette has demonstrated the complete ErrorTracer pipeline on simulated
 data where the ground truth is known:
 
 1. **`extract_priors()`** converted elastic-net coefficients into
-   `brms`-compatible priors (centred at zero by default with `shrinkage =
+   `brms`-compatible priors (centered at zero by default with `shrinkage =
    "zero"` to avoid prior/likelihood double-use, or at the point estimates
    with `shrinkage = "estimate"`).
 

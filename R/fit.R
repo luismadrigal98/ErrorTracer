@@ -17,7 +17,7 @@
 #' \code{et_fit()} is deliberately a \strong{thin wrapper around \code{brms}}:
 #' the formula, family, and any autocorrelation term (\code{ar()}/\code{ma()}/
 #' \code{arma()}/...) are passed straight through, so ErrorTracer inherits
-#' \code{brms}'s modelling scope and its Stan back-end. The added value is the
+#' \code{brms}'s modeling scope and its Stan back-end. The added value is the
 #' prior pipeline, the structured uncertainty decomposition, forecast skill /
 #' shelf life, and calibration diagnostics --- not new model classes.
 #'
@@ -43,7 +43,10 @@
 #' }
 #'
 #' @param formula An R formula, e.g.\ \code{response ~ .} or
-#'   \code{y ~ x1 + x2}.
+#'   \code{y ~ x1 + x2}.  The same formula as text, or inside
+#'   \code{brms::bf()}, is accepted too.  A \code{bf()} that holds more than
+#'   one formula or other options is not: fit it with \code{brms::brm()} and
+#'   pass the fit to \code{\link{as_et_model}}.
 #' @param data A \code{data.frame} with all predictors and the response.
 #' @param priors An \code{et_prior_spec} object from
 #'   \code{\link{extract_priors}}, or a \code{brmsprior} object, or
@@ -108,6 +111,28 @@
 #'   Write such a term as \code{ar(time = year, p = 1, cov = TRUE)}. Because
 #'   the covariance formulation exists at order one only, a non-Gaussian family
 #'   cannot carry an autocorrelation term beyond lag 1 in \code{brms} at all.
+#' @param time_gaps What to do when the time variable of an autocorrelation term
+#'   skips steps. \code{brms} uses that variable only to order the rows, so a gap
+#'   of nine years counts as one step, which pulls the coefficient toward zero,
+#'   inflates \code{sigma}, and makes forecasts too narrow when the gap lies
+#'   among them. With \code{"fill"} (default) the absent steps are added to the
+#'   fit as rows with a missing response, and \code{\link{et_predict}} carries the
+#'   process over the steps between forecasts. For a Gaussian or Student
+#'   \code{ar(p = 1)} this is the exact likelihood of the observed rows: the
+#'   predictors of an added step do not enter it. The step is read off the
+#'   training times, which can be numbers or dates; the model keeps
+#'   \code{data} and \code{formula} as supplied. With \code{"ignore"} rows are
+#'   counted as steps, which is right when the process stands still during a gap,
+#'   such as the weekends in a series of working days.
+#'
+#'   Nothing changes for a series without gaps, for a term without a
+#'   \code{time}, or for times that are not numeric. Some fits still count rows,
+#'   with a warning when training skips steps: terms of higher order, \code{ma()},
+#'   \code{cov = TRUE}, models with \code{eiv} or additions to the response,
+#'   times without one regular step, and formulas with a predictor computed from
+#'   all rows, such as \code{scale(x)} or \code{s(x)}. A fit that counted rows
+#'   also forecasts by row. If the predictors of the absent steps are known, the
+#'   steps can also be listed in \code{data} with a missing response.
 #' @param silent Integer passed to \code{brms::brm()} (default 2, no Stan
 #'   output).
 #' @param ... Additional arguments passed to \code{brms::brm()}.
@@ -137,10 +162,13 @@ et_fit <- function(formula,
                    grouping = NULL,
                    eiv = NULL,
                    ar_prior = c("weakly_informative", "stationary", "flat"),
+                   time_gaps = c("fill", "ignore"),
                    silent = 2L,
                    ...) {
 
-  ar_prior <- match.arg(ar_prior)
+  ar_prior  <- match.arg(ar_prior)
+  time_gaps <- match.arg(time_gaps)
+  formula   <- .plain_formula(formula, parent.frame())
 
   # Rewrite formula + augment data for measurement-error predictors if eiv
   # was supplied. Strips any et_prior_spec priors because their (class="b",
@@ -169,21 +197,10 @@ et_fit <- function(formula,
   # Stan compiles anything: brms fits the cov = FALSE form happily and only
   # et_predict() discovers that the latent residuals cannot be extended.
   # family arrives through ... on its way to brms::brm().
-  .fam_arg <- list(...)$family
   .check_autocor_family(
     formula = formula,
-    family  = if (is.null(.fam_arg)) {
-      NULL
-    } else if (inherits(.fam_arg, c("family", "brmsfamily", "customfamily"))) {
-      .fam_arg
-    } else if (is.function(.fam_arg)) {
-      tryCatch(.fam_arg(), error = function(e) NULL)
-    } else if (is.character(.fam_arg)) {
-      list(family = .fam_arg)
-    } else {
-      NULL
-    },
-    stage = "fit"
+    family  = .family_argument(list(...)$family),
+    stage   = "fit"
   )
 
   if (!is.null(grouping)) {
@@ -191,7 +208,8 @@ et_fit <- function(formula,
       formula = formula, data = data, priors = priors,
       chains = chains, iter = iter, warmup = warmup, cores = cores,
       seed = seed, adapt_delta = adapt_delta, max_treedepth = max_treedepth,
-      grouping = grouping, ar_prior = ar_prior, silent = silent, ...
+      grouping = grouping, ar_prior = ar_prior, time_gaps = time_gaps,
+      silent = silent, ...
     )
     if (!is.null(eiv_spec)) result$eiv_spec <- eiv_spec
     return(result)
@@ -201,10 +219,59 @@ et_fit <- function(formula,
     formula = formula, data = data, priors = priors,
     chains = chains, iter = iter, warmup = warmup, cores = cores,
     seed = seed, adapt_delta = adapt_delta, max_treedepth = max_treedepth,
-    ar_prior = ar_prior, silent = silent, ...
+    ar_prior = ar_prior, time_gaps = time_gaps, silent = silent, ...
   )
   if (!is.null(eiv_spec)) result$eiv_spec <- eiv_spec
   result
+}
+
+# The model formula as a formula. et_fit() reads its terms and rewrites it (eiv,
+# time_gaps), so of the brms formulas it takes only a bf() that holds nothing else.
+.plain_formula <- function(formula, env) {
+  if (is.character(formula) && length(formula) == 1L) {
+    formula <- stats::as.formula(formula, env = env)
+  }
+  if (inherits(formula, "brmsformula")) {
+    inner  <- formula$formula
+    extras <- c(formula$pforms, formula$pfix, formula$family, formula$autocor,
+                formula$mecor)
+    # Options such as center or decomp are attributes of the formula inside.
+    options  <- function(f) {
+      a <- attributes(f)
+      a <- a[setdiff(names(a), c("class", ".Environment"))]
+      a[order(names(a))]
+    }
+    changed <- !identical(options(inner), options(brms::bf(y ~ x)$formula))
+    if (length(extras) || changed) {
+      stop("et_fit() takes a bf() only when it holds a single formula and ",
+           "nothing else. Pass a family as et_fit(family = ). For formulas of ",
+           "other parameters (sigma ~ x), nonlinear formulas and further ",
+           "options of bf(), fit the model with brms::brm() and hand it over ",
+           "with as_et_model().", call. = FALSE)
+    }
+    formula <- inner
+    attributes(formula) <- list(class = "formula",
+                                .Environment = environment(inner))
+  }
+  if (!inherits(formula, "formula")) {
+    stop("`formula` must be a formula, such as y ~ x. Multivariate models are ",
+         "not supported.", call. = FALSE)
+  }
+  formula
+}
+
+# The family passed on to brms::brm() through `...`, as an object with a $family
+# name. NULL when none was given or it cannot be read; brms then decides.
+.family_argument <- function(family) {
+  if (inherits(family, c("family", "brmsfamily", "customfamily"))) {
+    family
+  } else if (is.function(family)) {
+    tryCatch(family(), error = function(e) NULL)
+  } else if (is.character(family)) {
+    list(family = family)
+  } else {
+    NULL
+  }
 }
 
 # ******************************************************************************
@@ -274,7 +341,8 @@ et_fit <- function(formula,
 
 .et_fit_single <- function(formula, data, priors, chains, iter, warmup,
                             cores, seed, adapt_delta, max_treedepth,
-                            silent, ar_prior = "weakly_informative", ...) {
+                            silent, ar_prior = "weakly_informative",
+                            time_gaps = "fill", ...) {
 
   brms_prior <- if (inherits(priors, "et_prior_spec")) priors$prior
                 else priors  # brmsprior or NULL
@@ -293,9 +361,17 @@ et_fit <- function(formula,
   .et_info("Fitting Bayesian model: ", deparse(formula),
            " (", nrow(data), " obs, ~", n_pred, " predictors)")
 
+  # Steps that the time variable of ar() skips become rows with a missing response
+  # (see R/time_steps.R). Without such steps this is the formula and data as given.
+  series <- .training_series(formula, data, time_gaps, brm_args = list(...))
+  if (series$n_absent) {
+    brms_prior <- .priors_as_unfilled(brms_prior, formula, data,
+                                      brm_args = list(...))
+  }
+
   fit <- brms::brm(
-    formula = brms::bf(formula),
-    data = data,
+    formula = brms::bf(series$formula),
+    data = series$data,
     prior = brms_prior,
     chains = chains,
     iter = iter,
@@ -323,6 +399,7 @@ et_fit <- function(formula,
       prior_spec = if (inherits(priors, "et_prior_spec")) priors else NULL,
       formula = formula,
       data = data,
+      time_gaps = time_gaps,
       config = list(
         chains = chains, iter = iter, warmup = warmup,
         cores = cores,  seed = seed,
@@ -352,7 +429,7 @@ et_fit <- function(formula,
 #   "stationary" -- the same prior truncated to (-1, 1). For AR(1) this IS the
 #       stationarity region. For p > 1 it is necessary but NOT sufficient, so we
 #       say so rather than implying a guarantee.
-#   "flat" -- brms's default; preserves the pre-existing behaviour.
+#   "flat" -- brms's default; preserves the pre-existing behavior.
 #
 # Never overrides a class the caller already specified.
 .ar_prior_spec <- function(formula, data, ar_prior = "weakly_informative",

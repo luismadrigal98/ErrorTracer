@@ -63,8 +63,8 @@ test_that(".compute_lp_ensemble variance accumulates with a fanning ensemble", {
   sid    <- rep_len(seq_len(M), n_perturb)
 
   lp <- ErrorTracer:::.compute_lp_ensemble(
-    draws_mat = draws_mat, newdata = nd, pred_names = "x",
-    env_ensemble = list(x = ens_x), scenario_ids = sid)
+    plain_lp(draws_mat, nd, "x"), env_ensemble = list(x = ens_x),
+    scenario_ids = sid, shift = plain_shift(draws_mat, nd, "x"))
 
   expect_equal(dim(lp), c(n_perturb, H))
   v <- apply(lp, 2, var)
@@ -83,8 +83,8 @@ test_that(".compute_lp_ensemble holds non-ensemble predictors fixed", {
   ens <- list(x = matrix(2, M, H))                 # every scenario x = 2
   sid <- rep_len(seq_len(M), n_perturb)
   lp  <- ErrorTracer:::.compute_lp_ensemble(
-    draws_mat = draws_mat, newdata = nd, pred_names = c("x", "z"),
-    env_ensemble = ens, scenario_ids = sid)
+    plain_lp(draws_mat, nd, c("x", "z")), env_ensemble = ens,
+    scenario_ids = sid, shift = plain_shift(draws_mat, nd, c("x", "z")))
   # lp = 0 + 2 (x from ensemble) + z (fixed) = 2 + (1:H)
   expect_equal(as.numeric(lp[1, ]), 2 + (1:H))
 })

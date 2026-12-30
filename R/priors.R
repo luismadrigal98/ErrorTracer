@@ -11,14 +11,14 @@
 #' suitable for \code{\link{et_fit}}.  The regularized or standard fit sets the
 #' \emph{scale} of each coefficient's prior (its SD); the \code{shrinkage}
 #' argument controls the prior \emph{mean}.  With the default
-#' \code{shrinkage = "zero"} the priors are centred at zero --- a regularizing
+#' \code{shrinkage = "zero"} the priors are centered at zero --- a regularizing
 #' (ridge-style) prior whose width is informed by the fit but whose location
 #' carries no reused point estimate.  With \code{shrinkage = "estimate"} the
 #' coefficient estimates are used as informative prior means, so the Bayesian
 #' model starts close to the regularized solution.
 #'
 #' @section Prior/likelihood double use:
-#' Centring the priors on the coefficient \emph{estimates}
+#' Centering the priors on the coefficient \emph{estimates}
 #' (\code{shrinkage = "estimate"}) and then refitting the Bayesian model on the
 #' \emph{same} data uses those data twice --- once to locate the prior mean and
 #' once through the likelihood --- which can make posteriors overconfident,
@@ -40,11 +40,11 @@
 #'   \code{multiplier * |coef|} under the default \code{shrinkage = "zero"}
 #'   (or for \code{glmnet}), \code{multiplier * SE} for \code{lm}/\code{glm}
 #'   when \code{shrinkage = "estimate"}, and
-#'   \code{multiplier * importance_normalised} for \code{ranger}.  Default 2.0.
+#'   \code{multiplier * importance_normalized} for \code{ranger}.  Default 2.0.
 #' @param min_sd Numeric scalar.  Minimum prior SD to avoid degenerate
 #'   (spike) priors on near-zero coefficients.  Default 0.1.
 #' @param shrinkage Character.  Sets the prior \emph{mean}: \code{"zero"}
-#'   (default) centres every coefficient prior at 0 (a regularizing prior with
+#'   (default) centers every coefficient prior at 0 (a regularizing prior with
 #'   a data-informed scale \code{multiplier * |coef|} but no reused location);
 #'   \code{"estimate"} uses the fitted coefficient as the prior mean
 #'   (informative, but reuses the data --- see the double-use note above).
@@ -55,11 +55,11 @@
 #'   \code{brms} pick its data-aware default
 #'   (\code{student_t(3, median(y), mad(y))}).  If you supply a numeric value,
 #'   the prior becomes \code{normal(0, intercept_prior_sd)} --- this is only
-#'   appropriate when the response has been centred (or nearly so) before
+#'   appropriate when the response has been centered (or nearly so) before
 #'   fitting, since \code{brms}'s \code{class = "Intercept"} refers to the
-#'   intercept at the centre of the predictors, whose posterior mean equals
+#'   intercept at the center of the predictors, whose posterior mean equals
 #'   \code{E[y]} there.  Supplying a small \code{intercept_prior_sd} for an
-#'   uncentred response will pull the intercept toward zero and cripple the
+#'   uncentered response will pull the intercept toward zero and cripple the
 #'   fit.
 #' @param sigma_prior_scale Scale parameter for the half-Cauchy prior on the
 #'   residual SD sigma.  Default 1.0.
@@ -192,7 +192,7 @@ extract_priors.cv.glmnet <- function(model, multiplier = 2.0, min_sd = 0.1,
 #' @rdname extract_priors
 #' @param s Index (integer) or value of lambda to extract coefficients at when
 #'   the model is a plain \code{glmnet} object.  Defaults to the first lambda
-#'   (smallest regularisation).
+#'   (smallest regularization).
 #' @export
 extract_priors.glmnet <- function(model, multiplier = 2.0, min_sd = 0.1,
                                    shrinkage = c("zero", "estimate"),
@@ -227,8 +227,8 @@ extract_priors.glmnet <- function(model, multiplier = 2.0, min_sd = 0.1,
 #' @details
 #' \strong{The \code{ranger} path is experimental.} Random-forest permutation
 #' importance has no sign and no natural scale in the units of a GLM
-#' coefficient, so the mapping used here --- priors centred at zero with SD set
-#' to \code{multiplier * importance_normalised} (importance normalised to
+#' coefficient, so the mapping used here --- priors centered at zero with SD set
+#' to \code{multiplier * importance_normalized} (importance normalized to
 #' \code{[min_sd, 1]}; only variables with positive importance retained) --- is
 #' a heuristic, not a calibrated correspondence.  It is offered for exploratory
 #' feature screening only; for a principled prior prefer \code{glmnet}/
@@ -258,7 +258,7 @@ extract_priors.ranger <- function(model, multiplier = 2.0, min_sd = 0.1,
 
   pred_names <- names(imp)
 
-  # Normalise importance to [0, 1] then scale
+  # Normalize importance to [0, 1] then scale
   imp_norm  <- imp / max(imp)
   prior_sds <- pmax(multiplier * imp_norm, min_sd)
   prior_means <- rep(0, length(pred_names))
@@ -295,7 +295,7 @@ extract_priors.ranger <- function(model, multiplier = 2.0, min_sd = 0.1,
 
   if (length(coef_nz) == 0) {
     stop("All glmnet coefficients are zero at the chosen lambda. ",
-         "Try a smaller lambda (less regularisation).")
+         "Try a smaller lambda (less regularization).")
   }
 
   pred_names <- names(coef_nz)
@@ -323,7 +323,7 @@ extract_priors.ranger <- function(model, multiplier = 2.0, min_sd = 0.1,
                                intercept_prior_sd, sigma_prior_scale) {
   if (length(pred_names) == 0) stop("No predictors to build priors for.")
 
-  # shrinkage = "zero" centres every coefficient prior at 0 (regularizing
+  # shrinkage = "zero" centers every coefficient prior at 0 (regularizing
   # prior; the estimated location is not reused -> no prior/likelihood double
   # use on the mean). Crucially the mean-0 prior is scaled by the coefficient
   # MAGNITUDE |beta_hat| (ridge-style), NOT by the standard error: an SE-based
@@ -351,8 +351,8 @@ extract_priors.ranger <- function(model, multiplier = 2.0, min_sd = 0.1,
   # Intercept: only emit an explicit prior when the user supplied a scale.
   # A NULL default lets brms use its data-aware default
   # (student_t(3, median(y), mad(y))), which is robust across response scales.
-  # A numeric value preserves the previous behaviour -- normal(0, sd) -- which
-  # is only appropriate for a centred response; see extract_priors() docs.
+  # A numeric value preserves the previous behavior -- normal(0, sd) -- which
+  # is only appropriate for a centered response; see extract_priors() docs.
   if (!is.null(intercept_prior_sd)) {
     prior_list <- c(prior_list, list(brms::set_prior(
       paste0("normal(0, ", round(intercept_prior_sd, 4), ")"),

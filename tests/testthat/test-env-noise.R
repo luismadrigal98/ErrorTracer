@@ -95,10 +95,10 @@ test_that("time-varying noise inflates env_var for high-noise observations", {
   )
 
   lp_p <- ErrorTracer:::.compute_lp_perturbed(
-    draws_mat  = draws_mat,
-    newdata    = newdata,
-    pred_names = pred_names,
-    noise_sds  = noise_sds
+    lp        = plain_lp(draws_mat, newdata, pred_names),
+    newdata   = newdata,
+    noise_sds = noise_sds,
+    shift     = plain_shift(draws_mat, newdata, pred_names)
   )
 
   # Variance across perturbation draws should be higher for high-noise obs

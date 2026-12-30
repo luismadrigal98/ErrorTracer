@@ -18,6 +18,7 @@ et_fit(
   grouping = NULL,
   eiv = NULL,
   ar_prior = c("weakly_informative", "stationary", "flat"),
+  time_gaps = c("fill", "ignore"),
   silent = 2L,
   ...
 )
@@ -101,6 +102,29 @@ defaults are used instead (and a warning is logged).}
   Write such a term as \code{ar(time = year, p = 1, cov = TRUE)}. Because
   the covariance formulation exists at order one only, a non-Gaussian family
   cannot carry an autocorrelation term beyond lag 1 in \code{brms} at all.}
+
+\item{time_gaps}{What to do when the time variable of an autocorrelation term
+  skips steps. \code{brms} uses that variable only to order the rows, so a gap
+  of nine years counts as one step, which pulls the coefficient toward zero,
+  inflates \code{sigma}, and makes forecasts too narrow when the gap lies
+  among them. With \code{"fill"} (default) the absent steps are added to the
+  fit as rows with a missing response, and \code{\link{et_predict}} carries the
+  process over the steps between forecasts. For a Gaussian or Student
+  \code{ar(p = 1)} this is the exact likelihood of the observed rows: the
+  predictors of an added step do not enter it. The step is read off the
+  training times, which can be numbers or dates; the model keeps
+  \code{data} and \code{formula} as supplied. With \code{"ignore"} rows are
+  counted as steps, which is right when the process stands still during a gap,
+  such as the weekends in a series of working days.
+
+  Nothing changes for a series without gaps, for a term without a
+  \code{time}, or for times that are not numeric. Some fits still count rows,
+  with a warning when training skips steps: terms of higher order, \code{ma()},
+  \code{cov = TRUE}, models with \code{eiv} or additions to the response,
+  times without one regular step, and formulas with a predictor computed from
+  all rows, such as \code{scale(x)} or \code{s(x)}. A fit that counted rows
+  also forecasts by row. If the predictors of the absent steps are known, the
+  steps can also be listed in \code{data} with a missing response.}
 
 \item{silent}{Integer passed to \code{brms::brm()} (default 2, no Stan
 output).}

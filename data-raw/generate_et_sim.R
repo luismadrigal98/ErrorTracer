@@ -14,14 +14,14 @@ set.seed(111)
 # ============================================================
 # Scenario
 # ============================================================
-# Simulated population-genomics dataset: standardised allele-frequency
+# Simulated population-genomics dataset: standardized allele-frequency
 # change (z_diff) in two SNP clusters (A and B) at a mountain plant
 # site, linked to three climate predictors.
 #
 # Training period : 1920-2019  (100 years per cluster -> 200 rows)
 # Forecast period : 2020-2034  (15 years per cluster -> 30 rows)
 #
-# Predictors (all standardised using training-period mean and SD):
+# Predictors (all standardized using training-period mean and SD):
 #   Tmean  - mean growing-season temperature (deg C)
 #   PPT    - total growing-season precipitation (mm)
 #   SWE    - peak snow water equivalent (mm)
@@ -67,7 +67,7 @@ true_params <- list(
 # ============================================================
 # Tmean: AR(1) with mild warming trend.
 #   phi = 0.40 (moderate persistence), drift = 0.015 deg C/yr
-#   Over 15 forecast years the cumulative drift is ~0.30 SD (standardised).
+#   Over 15 forecast years the cumulative drift is ~0.30 SD (standardized).
 Tmean_raw        <- numeric(n_total)
 Tmean_raw[1L]    <- 14.5
 for (t in 2L:n_total) {
@@ -96,7 +96,7 @@ SWE_raw <- pmax(0,
                  0.10 * PPT_raw +
                  stats::rnorm(n_total, 0, 22))
 
-# Standardise using training-period statistics only
+# Standardize using training-period statistics only
 tmean_mu <- mean(Tmean_raw[train_idx]);  tmean_sd <- stats::sd(Tmean_raw[train_idx])
 ppt_mu   <- mean(PPT_raw[train_idx]);   ppt_sd   <- stats::sd(PPT_raw[train_idx])
 swe_mu   <- mean(SWE_raw[train_idx]);   swe_sd   <- stats::sd(SWE_raw[train_idx])
@@ -108,7 +108,7 @@ SWE_std   <- (SWE_raw   - swe_mu)   / swe_sd
 # ============================================================
 # 1b. Simulate dummy nuisance predictors d1, ..., d10
 # ============================================================
-# Ten standardised noise predictors with no true effect on z_diff.
+# Ten standardized noise predictors with no true effect on z_diff.
 # They give the regularized-prior extraction step (cv.glmnet,
 # alpha=0.5) something to do: identify the three real predictors and
 # shrink the ten dummies toward zero.  Without them, regularization
@@ -119,7 +119,7 @@ set.seed(2222L)
 dummies_raw <- matrix(stats::rnorm(n_total * n_dummy), n_total, n_dummy)
 dummy_names <- paste0("d", seq_len(n_dummy))
 colnames(dummies_raw) <- dummy_names
-# Standardise dummies using TRAINING-period statistics (consistent with the
+# Standardize dummies using TRAINING-period statistics (consistent with the
 # real predictors)
 dummy_mu <- colMeans(dummies_raw[train_idx, , drop = FALSE])
 dummy_sd <- apply(dummies_raw[train_idx, , drop = FALSE], 2, stats::sd)
@@ -204,7 +204,7 @@ et_sim <- list(
     stats::setNames(as.list(rep(0, n_dummy)), dummy_names)
   ),
 
-  # Training-period standardisation constants
+  # Training-period standardization constants
   standardization = list(
     Tmean = c(mean = tmean_mu, sd = tmean_sd),
     PPT   = c(mean = ppt_mu,   sd = ppt_sd),
@@ -214,7 +214,7 @@ et_sim <- list(
   description = paste(
     "Simulated allele-frequency-change (z_diff) for two SNP clusters (A, B)",
     "at a mountain plant site. Training: 1920-2019 (100 obs/cluster).",
-    "Forecast: 2020-2034 (15 obs/cluster). Three standardised climate",
+    "Forecast: 2020-2034 (15 obs/cluster). Three standardized climate",
     "predictors (Tmean, PPT, SWE) with low pairwise correlation, plus",
     "ten independent nuisance predictors (d1..d10) with zero true effect",
     "on the response.  The nuisance predictors give the regularized-",
@@ -243,7 +243,7 @@ cor_mat <- stats::cor(train_A[, c("Tmean", "PPT", "SWE")])
 cat("Training predictor correlations (cluster A):\n")
 print(round(cor_mat, 3))
 
-# Report standardised forecast ranges
+# Report standardized forecast ranges
 fcast_A <- et_sim$forecast[et_sim$forecast$cluster_id == "A", ]
 cat("Forecast Tmean range (std):", round(range(fcast_A$Tmean), 2), "\n")
 cat("Forecast PPT range   (std):", round(range(fcast_A$PPT), 2), "\n")

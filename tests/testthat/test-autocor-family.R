@@ -37,7 +37,7 @@ test_that(".family_has_natural_residuals() follows brms's residual handling", {
 })
 
 # ── .autocor_cov(): read cov off the term via brms's own constructors ───────
-test_that(".autocor_cov() reports the brms cov parameterisation", {
+test_that(".autocor_cov() reports the brms cov parameterization", {
   expect_false(.autocor_cov(brms::bf(y ~ x + ar(time = t))))
   expect_true(.autocor_cov(brms::bf(y ~ x + ar(time = t, cov = TRUE))))
   # brms rejects ar(p = 2, cov = TRUE) outright ("Covariance formulation of
@@ -120,7 +120,7 @@ test_that("et_fit() accepts the family as a function or a string", {
   set.seed(1)
   d <- data.frame(y = rpois(30, 4), x = rnorm(30), t = 1:30)
   # family = poisson (unevaluated) and family = "poisson" are both legal brms
-  # input, so the gate must normalise them rather than silently passing them.
+  # input, so the gate must normalize them rather than silently passing them.
   expect_error(
     et_fit(y ~ x + ar(time = t, p = 1), data = d, family = stats::poisson,
            chains = 1L, iter = 200L, silent = 2L, refresh = 0),

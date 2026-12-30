@@ -29,7 +29,9 @@ et_predict(
 
 \item{newdata}{A \code{data.frame} containing the predictor columns
 named in the model formula.  For grouped models, must also contain
-the grouping column.}
+the grouping column.  With an \code{ar()}-family term it also needs the
+term's time variable, and the process then runs over the time between
+rows, not over the rows: see \code{time_gaps} in \code{\link{et_fit}}.}
 
 \item{env_noise}{Environmental measurement / prediction uncertainty.
 Can be:

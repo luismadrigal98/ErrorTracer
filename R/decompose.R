@@ -26,7 +26,7 @@
 #'     (see below), not an add-on. Zero when \code{env_noise = NULL}.}
 #'   \item{v_env_mcse}{Monte Carlo standard error of \code{env_var}.}
 #'   \item{residual_var}{Posterior mean of \eqn{\sigma^2} (or its
-#'     family-specific analogue) — biological process noise, unmeasured
+#'     family-specific analog) — biological process noise, unmeasured
 #'     drivers, and drift. For autocorrelation models this is the
 #'     \emph{innovation} variance, not the stationary marginal variance;
 #'     the autocorrelated accumulation is reported separately in

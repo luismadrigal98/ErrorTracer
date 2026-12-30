@@ -80,7 +80,7 @@ test_that("et_plot_shelf_life with show_ratio = FALSE works", {
   expect_s3_class(p, "ggplot")
 })
 
-test_that("et_plot_shelf_life with grouped et_shelf_life adds colour", {
+test_that("et_plot_shelf_life with grouped et_shelf_life adds color", {
   sl_g <- cbind(group = rep(c("A","B"), each = 3),
                 .mock_shelf_life(6))
   attr(sl_g, "threshold") <- 1.0
@@ -108,8 +108,8 @@ test_that("et_plot_calibration returns a ggplot object (grouped)", {
 # ── grouped decomposition: the bar is a share, not a sum of shares ───────────
 # Regression test for a defect that survived the smoke test above: with one bar
 # per group, geom_col stacked every observation's share on the same x position,
-# so a 16-step window produced a bar of height 16 on an axis labelled "share of
-# predictive variance". The axis was wrong; the colour proportions were not.
+# so a 16-step window produced a bar of height 16 on an axis labeled "share of
+# predictive variance". The axis was wrong; the color proportions were not.
 
 test_that("a grouped proportional bar sums to 1, not to the row count", {
   mk <- function(g, n = 16) {
@@ -197,9 +197,9 @@ test_that("et_plot_shelf_life draws in both placements", {
 
 test_that("proportional shares sum to exactly 1 and exclude the gap", {
   skip_if_not_installed("ggplot2")
-  # Shares are normalised by the components drawn, not by total_var: dividing by
+  # Shares are normalized by the components drawn, not by total_var: dividing by
   # total_var left iid bars short of 1 by the closure gap (up to 13% on a real
-  # forecast) on an axis labelled "share". The gap stays auditable in the
+  # forecast) on an axis labeled "share". The gap stays auditable in the
   # decomposition rather than being drawn as a bar.
   set.seed(3)
   n <- 8L

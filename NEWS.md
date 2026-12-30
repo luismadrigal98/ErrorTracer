@@ -1,4 +1,4 @@
-# ErrorTracer (development version)
+# ErrorTracer 1.4.4
 
 ## New features
 
@@ -58,6 +58,45 @@
   times repeat (several units scored as one series). Training rows with a
   missing response, which used to give an error or missing scores, now count
   as a gap.
+
+* **`ar()` terms now span the time between observations.** `brms` uses the time
+  variable of an autocorrelation term only to order the rows, so a gap of nine
+  years counted as one step, in the fit and again in the forecast. Gaps in
+  training pulled the coefficient toward zero and inflated `sigma`; gaps among
+  the forecasts made their intervals too narrow. `et_fit()` now adds the steps
+  that the time variable skips as rows with a missing response, which gives the
+  exact likelihood of the observed rows, and `et_predict()` carries the process
+  over the steps between forecasts. The step is read off the training times,
+  numbers or dates, and a message says how many steps were added. The model
+  keeps `data` and `formula` as supplied.
+
+  Checked against exact answers for a gaussian family. For six simulated series
+  with a coefficient of 0.9 and gaps of 1, 3 and 9 steps, the posterior means of
+  the coefficient and of `sigma` are within 0.005 of the exact ones; fitted by
+  row, the coefficient came out at 0.69 to 0.83 and `sigma` 30% to 100% too
+  high. In simulations of the whole pipeline, 90% intervals hold 91% to 92% of
+  the outcomes. Counting rows, they held 84% when the gaps lay among the
+  forecasts and 96% when they lay in training. For a student family only the
+  forecast was checked, from known parameters.
+
+  **This changes reported numbers** when steps are missing in training, before
+  the first forecast, or among the forecasts. Results are identical for series
+  without gaps, for terms without a time variable, and with
+  `et_fit(time_gaps = "ignore")`, which counts rows as before. That is the
+  right choice when the process stands still during a gap, such as the weekends
+  in a series of working days.
+
+  Steps are added for `ar(p = 1)` with a gaussian or student family. Terms of
+  higher order, `ma()`, `cov = TRUE`, models with `eiv` or additions to the
+  response, times without one regular step, and formulas with a predictor
+  computed from all rows, such as `scale(x)` or `s(x)`, still count rows, now
+  with a warning when training skips steps. So do the forecasts of any fit that
+  counted rows, which includes fits stored by earlier versions: refit them to
+  count time.
+
+* `et_diagnose()` computes LOO for a fit with added steps from the likelihood of
+  the observed rows, which `brms` cannot supply. It has a closed form for a
+  gaussian family; for a student family LOO is skipped with a warning.
 
 ## Minor changes
 
@@ -672,7 +711,7 @@ with the uncertainty-budget consistency of the decomposition.
   predictor/driver uncertainty and stay coherent with `total_var`. Pass
   `include_env_in_ci = FALSE` to recover the previous parameter+residual
   interval. The env-inclusive predictive is now constructed family-generally
-  (re-centring each posterior-predictive residual on the perturbed mean),
+  (re-centering each posterior-predictive residual on the perturbed mean),
   rather than the previous Gaussian-only `lp + sigma * N(0,1)`.
 
 * `et_sensitivity_profile()` / `et_plot_sensitivity()`: `env_share` is now
@@ -760,7 +799,7 @@ with the uncertainty-budget consistency of the decomposition.
   variance-based decomposition of the predictive mean into first-order
   \strong{parameter} and \strong{environmental} Sobol indices plus their
   \strong{interaction} (Saltelli 2010 / Jansen estimators, with output
-  centring for Monte Carlo stability). The fast additive budget remains the
+  centering for Monte Carlo stability). The fast additive budget remains the
   default; `et_sobol()` is for the general case where a non-linear link or
   correlated drivers make the parameter\eqn{\times}driver interaction
   non-negligible, which the sequential additive split folds into its terms.

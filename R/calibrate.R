@@ -140,7 +140,7 @@ et_calibrate.et_prediction_list <- function(predictions, observed,
 #' Systematic departures diagnose \emph{how} the model is miscalibrated, which
 #' interval coverage alone cannot: a \strong{U-shape} means the predictive is
 #' too narrow (overconfident), a central \strong{hump} means it is too wide
-#' (underconfident), and a \strong{slope / shift} means it is biased.  Visualise
+#' (underconfident), and a \strong{slope / shift} means it is biased.  Visualize
 #' with \code{\link{et_plot_pit}} (a PIT / rank histogram).
 #'
 #' @param predictions An \code{et_prediction} or \code{et_prediction_list}.
@@ -243,6 +243,10 @@ et_pit.et_prediction_list <- function(predictions, observed, response_col = NULL
 #'   object.
 #' @param loo Logical.  Whether to run LOO-CV (can be slow; default
 #'   \code{TRUE}).
+#'   For a fit with absent time steps (see \code{time_gaps} in
+#'   \code{\link{et_fit}}) it uses the likelihood of the observed rows, which
+#'   has a closed form for a Gaussian \code{ar(p = 1)}; for other such fits LOO
+#'   is skipped with a warning.
 #' @param ... Unused.
 #' @return A list with elements:
 #'   \describe{
@@ -320,7 +324,18 @@ et_diagnose.brmsfit <- function(model, loo = TRUE, ...) {
   loo_res <- NULL
   if (loo) {
     loo_res <- tryCatch({
-      loo_obj <- brms::loo(fit)
+      # Steps added for a gap have no response and no likelihood of their own.
+      loo_obj <- if (anyNA(brms::get_y(fit))) {
+        ll <- .log_lik_over_gaps(fit)
+        if (is.null(ll)) {
+          stop("the fit has missing responses, and the likelihood of the ",
+               "observed rows is available in closed form only for a gaussian ",
+               "ar(p = 1) model.")
+        }
+        brms::loo(ll)
+      } else {
+        brms::loo(fit)
+      }
       list(
         elpd_loo       = loo_obj$estimates["elpd_loo", "Estimate"],
         p_loo          = loo_obj$estimates["p_loo", "Estimate"],

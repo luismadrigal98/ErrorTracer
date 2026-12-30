@@ -99,18 +99,18 @@ test_that("v_env_mcse decreases as n_env_draws increases", {
   noise_sds <- list(x1 = rep(0.5, n_obs))
 
   lp1 <- ErrorTracer:::.compute_lp_perturbed(
-    draws_mat = draws_mat, newdata = newdata,
-    pred_names = "x1", noise_sds = noise_sds,
+    plain_lp(draws_mat, newdata, "x1"), newdata, noise_sds,
+    shift = plain_shift(draws_mat, newdata, "x1"),
     n_env_draws = 1L
   )
   lp5 <- ErrorTracer:::.compute_lp_perturbed(
-    draws_mat = draws_mat, newdata = newdata,
-    pred_names = "x1", noise_sds = noise_sds,
+    plain_lp(draws_mat, newdata, "x1"), newdata, noise_sds,
+    shift = plain_shift(draws_mat, newdata, "x1"),
     n_env_draws = 5L
   )
   lp20 <- ErrorTracer:::.compute_lp_perturbed(
-    draws_mat = draws_mat, newdata = newdata,
-    pred_names = "x1", noise_sds = noise_sds,
+    plain_lp(draws_mat, newdata, "x1"), newdata, noise_sds,
+    shift = plain_shift(draws_mat, newdata, "x1"),
     n_env_draws = 20L
   )
 
@@ -148,10 +148,10 @@ test_that(".compute_lp_perturbed returns [n_perturb x n_obs] for any n_env_draws
 
   for (k in c(1L, 3L, 10L)) {
     lp <- ErrorTracer:::.compute_lp_perturbed(
-      draws_mat   = draws_mat,
+      lp          = plain_lp(draws_mat, newdata, "x1"),
       newdata     = newdata,
-      pred_names  = "x1",
       noise_sds   = noise_sds,
+      shift       = plain_shift(draws_mat, newdata, "x1"),
       n_env_draws = k
     )
     expect_equal(dim(lp), c(n_perturb, n_obs),
@@ -261,7 +261,7 @@ test_that("a small but resolvable env_var is still reported (tolerance not too w
 # built). But the architecture dependence we care about reduces to a single
 # observable: the two column-variance reductions may differ in their last bits.
 # Injecting that difference directly is hardware-free AND strictly stronger than
-# running on one aarch64 machine, because it samples the whole neighbourhood of
+# running on one aarch64 machine, because it samples the whole neighborhood of
 # possible divergences rather than the one a given CPU happens to produce.
 #
 # Invariant: when the perturbed and unperturbed draws are the same sample up to

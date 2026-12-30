@@ -69,7 +69,7 @@ test_that("extract_priors.lm print method runs without error", {
                   b$coef)
 }
 
-test_that("shrinkage defaults to 'zero' → regularizing priors centred at 0", {
+test_that("shrinkage defaults to 'zero' → regularizing priors centered at 0", {
   set.seed(11)
   df <- data.frame(x1 = rnorm(60), x2 = rnorm(60))
   df$y <- 1 + 2 * df$x1 - 1.5 * df$x2 + rnorm(60, sd = 0.5)
