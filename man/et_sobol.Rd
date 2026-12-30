@@ -8,7 +8,10 @@ et_sobol(predictions, n_sobol = 1024L, seed = NULL, ...)
 }
 \arguments{
 \item{predictions}{An \code{et_prediction} that was produced with non-zero
-\code{env_noise} (the environmental factor needs a perturbation scale).}
+\code{env_noise} (the environmental factor needs a perturbation scale).
+The noise has the correlation (\code{env_cov}) and the distributions
+(\code{env_dist}) given to \code{\link{et_predict}}.  A prediction made with
+\code{env_ensemble} is refused.}
 
 \item{n_sobol}{Integer.  Base sample size for the Sobol estimator (default
 1024).  Total model evaluations per observation are \code{4 * n_sobol}.}
