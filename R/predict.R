@@ -37,6 +37,15 @@
 #'       \code{list(Tmean = 0.30 + 0.01 * (years - base_year))}.
 #'       Entries not supplied default to zero (no noise for that predictor).
 #'   }
+#'   Predictors are named by their column in the data, and a driver can enter
+#'   the model in any way: as itself, in an interaction, \code{I(x^2)}, a
+#'   smooth, a random slope or an offset.  Every other term stays in the
+#'   forecast as it is.  Not supported, with an error that names the term: a
+#'   driver that also predicts another parameter (\code{sigma ~ x}), one in
+#'   \code{gp()}, one in \code{me()} together with another term, and one whose
+#'   slope varies by group when \code{newdata} has new groups.  A single
+#'   number applies to the numeric predictors; offsets and predictors given to
+#'   \code{et_fit(eiv = )} are perturbed only when named.
 #' @param env_cov Correlation structure of the environmental noise.  The
 #'   \emph{magnitudes} of the noise come from \code{env_noise}; \code{env_cov}
 #'   supplies the \emph{correlation} between predictors, so that a perturbation
@@ -58,7 +67,7 @@
 #'       in \code{newdata}.  Useful when the forecast window has a different
 #'       covariance structure than training (e.g.\ scenario runs).
 #'     \item A numeric \eqn{p \times p} matrix with \code{dimnames} matching the
-#'       model's predictors.  Entries with an off-diagonal exceeding 1 are
+#'       model's numeric predictors (columns of the data, not coefficients).  Entries with an off-diagonal exceeding 1 are
 #'       rescaled to a correlation matrix.  Use this to supply an independent
 #'       estimate of the \emph{error} correlation structure (e.g.\ from a
 #'       reanalysis product or a sensor covariance report).
@@ -479,11 +488,15 @@ et_predict.et_model <- function(model, newdata, env_noise = NULL,
   }
   cov_term <- if (has_autocor) .cov_term(fit)
   if (!is.null(cov_term)) lp <- linear_predictor()
+  latent <- NULL
   pp <- if (!is.null(cov_term)) {
-    .posterior_predict_cov(fit, cov_term, newdata, draw_ids, lp,
-                           time_gaps  = model$time_gaps %||% "fill",
-                           level_args = nl_args,
-                           trials     = .binomial_trials(fit, newdata, nrow(newdata)))
+    ahead <- .posterior_predict_cov(fit, cov_term, newdata, draw_ids, lp,
+                                    time_gaps  = model$time_gaps %||% "fill",
+                                    level_args = nl_args,
+                                    trials     = .binomial_trials(fit, newdata,
+                                                                  nrow(newdata)))
+    latent <- ahead$latent
+    ahead$draws
   } else if (has_autocor) {
     .posterior_predict_forecast(fit, model$data, newdata, draw_ids,
                                 time_gaps = model$time_gaps %||% "fill")
@@ -606,11 +619,18 @@ et_predict.et_model <- function(model, newdata, env_noise = NULL,
   }
 
   # --- 6. Response-scale perturbed draws (for decomposition) ---
-  mu_perturbed <- if (is_gauss_id) {
-    lp_perturbed
-  } else {
-    .apply_trials(.apply_inv_link(lp_perturbed, fit$family), trials)
+  # Where the autocorrelation is a latent residual on the link scale (a count model
+  # with ar(cov = TRUE)), the response is drawn around inv_link(lp + latent), and what
+  # a driver does to it depends on that level: under a log link a series at eight
+  # times its mean responds eight times as strongly. The perturbed mean, the mean it
+  # is compared with and the residual variance are therefore all taken there.
+  # param_var is not: the spread the latent residual adds is temporal_var.
+  on_response <- function(eta) {
+    if (is_gauss_id) return(eta)
+    if (!is.null(latent)) eta <- eta + latent[seq_len(nrow(eta)), , drop = FALSE]
+    .apply_trials(.apply_inv_link(eta, fit$family), trials)
   }
+  mu_perturbed <- on_response(lp_perturbed)
   # --- 6b. Matched draw set for the env-inclusive budget ---
   # The perturbed mean of draw s must be paired with the posterior-predictive
   # residual of draw s. If n_perturb < n_draws there is no s-th perturbed mean
@@ -627,6 +647,7 @@ et_predict.et_model <- function(model, newdata, env_noise = NULL,
     keep        <- seq_len(n_perturb)
     pp          <- pp[keep, , drop = FALSE]
     lp          <- lp[keep, , drop = FALSE]
+    if (!is.null(latent)) latent <- latent[keep, , drop = FALSE]
     mu_draws    <- mu_draws[keep, , drop = FALSE]
     sigma_draws <- .first_draws(sigma_draws, n_perturb)
     disp_draws  <- lapply(disp_draws, .first_draws, n = n_perturb)
@@ -636,7 +657,11 @@ et_predict.et_model <- function(model, newdata, env_noise = NULL,
   # Always index by the perturbed matrix's own height: when there is no env
   # uncertainty the branch above does not fire, yet lp_perturbed is still only
   # n_perturb rows, and the env subtraction must compare like with like.
-  mu_draws_sub <- mu_draws[seq_len(nrow(mu_perturbed)), , drop = FALSE]
+  mu_draws_sub <- if (is.null(latent)) {
+    mu_draws[seq_len(nrow(mu_perturbed)), , drop = FALSE]
+  } else {
+    on_response(lp[seq_len(nrow(mu_perturbed)), , drop = FALSE])
+  }
 
   # --- 7. Credible intervals ---
   # Route to posterior_predict (includes sigma) or posterior_linpred (no sigma)
@@ -661,21 +686,17 @@ et_predict.et_model <- function(model, newdata, env_noise = NULL,
   # location to mu_env, which is wrong (see .family_rng for the measured size),
   # so redraw from the family at mu_env instead.
   #
-  # Autocorrelation models keep the shift whatever the family: brms generates pp
-  # by iterating the fitted process forward, and (y_pp - mu) is what carries that
-  # accumulation. Redrawing from the family would discard it and collapse the
-  # forecast back to a single innovation.
+  # Autocorrelation models whose residuals are on the response scale keep the shift
+  # whatever the family: (y_pp - mu) is what carries the accumulation, and redrawing
+  # from the family would collapse the forecast back to a single innovation. With
+  # latent residuals the accumulation is inside mu_env, so the redraw is right.
   used_family_rng <- FALSE
   pp_env <- if (!has_env_uncertainty) {
     pp
-  } else if (is_gauss_id || has_autocor) {
+  } else if (is_gauss_id || (has_autocor && is.null(latent))) {
     if (has_autocor && !is_gauss_id) {
-      # Not an .et_info: the draws can leave the response support. On a
-      # small-count Poisson ar(cov = TRUE) fit, 12.3% of the env-inclusive
-      # draws came out negative, all of them non-integer, and 41 of 60
-      # credible-interval rows had a negative lower bound. The location shift
-      # is kept because y_pp - mu is what carries the brms forward iteration,
-      # but the user has to be told what they are holding.
+      # Not an .et_info: for a count or bounded family the shifted draws can leave
+      # the response support, and the user has to be told what they are holding.
       .et_warn("Non-Gaussian family ('", fit$family$family %||% "?",
                "') with a residual autocorrelation term: the env-inclusive ",
                "predictive draws use the location-shift construction, which ",
@@ -719,7 +740,9 @@ et_predict.et_model <- function(model, newdata, env_noise = NULL,
   # not an artifact: the process variance sits at the (uncertain) true driver
   # value, not at the measured one. For Gaussian, V(mu) = sigma^2 is independent
   # of the mean, so the choice is immaterial.
-  mu_resid <- if (used_family_rng) mu_perturbed else mu_draws
+  mu_resid <- if (used_family_rng) mu_perturbed
+              else if (!is.null(latent)) on_response(lp)
+              else mu_draws
   predictive_draws <- if (isTRUE(include_env_in_ci)) pp_env else pp
   ci_draws <- if (interval_type == "predictive") predictive_draws else lp
   ci_df <- .compute_ci(ci_draws, ci_levels)
@@ -746,6 +769,7 @@ et_predict.et_model <- function(model, newdata, env_noise = NULL,
       posterior_predict  = pp,
       posterior_linpred  = lp,
       lp_perturbed       = lp_perturbed,
+      latent_residuals   = latent,
       predictive_draws   = predictive_draws,
       sigma_draws        = sigma_draws,
       credible_intervals = ci_df,
@@ -1636,7 +1660,7 @@ et_predict.brmsfit <- function(model, newdata, ...) {
     if (name %in% names(bt$dpars)) {
       out[[name]] <- do.call(brms::posterior_linpred, c(
         list(fit, newdata = newdata, draw_ids = draw_ids, dpar = name,
-             transform = TRUE), level_args))
+             transform = TRUE, incl_autocor = FALSE), level_args))
     } else if (is.numeric(fixed)) {
       out[[name]] <- rep(fixed, length(draw_ids))
     }

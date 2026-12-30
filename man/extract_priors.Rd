@@ -84,13 +84,13 @@ extract_priors(
 \code{multiplier * |coef|} under the default \code{shrinkage = "zero"}
 (or for \code{glmnet}), \code{multiplier * SE} for \code{lm}/\code{glm}
 when \code{shrinkage = "estimate"}, and
-\code{multiplier * importance_normalised} for \code{ranger}.  Default 2.0.}
+\code{multiplier * importance_normalized} for \code{ranger}.  Default 2.0.}
 
 \item{min_sd}{Numeric scalar.  Minimum prior SD to avoid degenerate
 (spike) priors on near-zero coefficients.  Default 0.1.}
 
 \item{shrinkage}{Character.  Sets the prior \emph{mean}: \code{"zero"}
-(default) centres every coefficient prior at 0 (a regularizing prior with
+(default) centers every coefficient prior at 0 (a regularizing prior with
 a data-informed scale \code{multiplier * |coef|} but no reused location);
 \code{"estimate"} uses the fitted coefficient as the prior mean
 (informative, but reuses the data --- see the double-use note above).
@@ -102,11 +102,11 @@ default \code{NULL} emits \emph{no} explicit intercept prior and lets
 \code{brms} pick its data-aware default
 (\code{student_t(3, median(y), mad(y))}).  If you supply a numeric value,
 the prior becomes \code{normal(0, intercept_prior_sd)} --- this is only
-appropriate when the response has been centred (or nearly so) before
+appropriate when the response has been centered (or nearly so) before
 fitting, since \code{brms}'s \code{class = "Intercept"} refers to the
-intercept at the centre of the predictors, whose posterior mean equals
+intercept at the center of the predictors, whose posterior mean equals
 \code{E[y]} there.  Supplying a small \code{intercept_prior_sd} for an
-uncentred response will pull the intercept toward zero and cripple the
+uncentered response will pull the intercept toward zero and cripple the
 fit.}
 
 \item{sigma_prior_scale}{Scale parameter for the half-Cauchy prior on the
@@ -120,7 +120,7 @@ residual SD sigma.  Default 1.0.}
 
 \item{s}{Index (integer) or value of lambda to extract coefficients at when
 the model is a plain \code{glmnet} object.  Defaults to the first lambda
-(smallest regularisation).}
+(smallest regularization).}
 }
 \value{
 An \code{et_prior_spec} list containing:
@@ -139,7 +139,7 @@ Converts a fitted model object into a \code{brms} prior specification
 suitable for \code{\link{et_fit}}.  The regularized or standard fit sets the
 \emph{scale} of each coefficient's prior (its SD); the \code{shrinkage}
 argument controls the prior \emph{mean}.  With the default
-\code{shrinkage = "zero"} the priors are centred at zero --- a regularizing
+\code{shrinkage = "zero"} the priors are centered at zero --- a regularizing
 (ridge-style) prior whose width is informed by the fit but whose location
 carries no reused point estimate.  With \code{shrinkage = "estimate"} the
 coefficient estimates are used as informative prior means, so the Bayesian
@@ -148,8 +148,8 @@ model starts close to the regularized solution.
 \details{
 \strong{The \code{ranger} path is experimental.} Random-forest permutation
 importance has no sign and no natural scale in the units of a GLM
-coefficient, so the mapping used here --- priors centred at zero with SD set
-to \code{multiplier * importance_normalised} (importance normalised to
+coefficient, so the mapping used here --- priors centered at zero with SD set
+to \code{multiplier * importance_normalized} (importance normalized to
 \code{[min_sd, 1]}; only variables with positive importance retained) --- is
 a heuristic, not a calibrated correspondence.  It is offered for exploratory
 feature screening only; for a principled prior prefer \code{glmnet}/
@@ -158,7 +158,7 @@ importance (e.g. from SHAP values) would be needed to inform the prior mean.
 }
 \section{Prior/likelihood double use}{
 
-Centring the priors on the coefficient \emph{estimates}
+Centering the priors on the coefficient \emph{estimates}
 (\code{shrinkage = "estimate"}) and then refitting the Bayesian model on the
 \emph{same} data uses those data twice --- once to locate the prior mean and
 once through the likelihood --- which can make posteriors overconfident,

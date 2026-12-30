@@ -95,7 +95,7 @@ An \code{et_sensitivity} object: a \code{data.frame} with one row
 }
 \description{
 Sweeps a grid of noise magnitudes, re-runs \code{\link{et_predict}} for
-each, and summarises how the environmental variance component and the
+each, and summarizes how the environmental variance component and the
 forecast shelf life respond.  This turns the subjective choice of
 \code{env_noise} into an auditable \emph{curve}: instead of reporting a
 single shelf life at one (often hand-picked) measurement-error level, the

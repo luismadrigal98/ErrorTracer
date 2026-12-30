@@ -38,7 +38,7 @@ well-calibrated model the PIT values are \eqn{\mathrm{Uniform}(0, 1)}.
 Systematic departures diagnose \emph{how} the model is miscalibrated, which
 interval coverage alone cannot: a \strong{U-shape} means the predictive is
 too narrow (overconfident), a central \strong{hump} means it is too wide
-(underconfident), and a \strong{slope / shift} means it is biased.  Visualise
+(underconfident), and a \strong{slope / shift} means it is biased.  Visualize
 with \code{\link{et_plot_pit}} (a PIT / rank histogram).
 }
 \seealso{

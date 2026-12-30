@@ -61,10 +61,12 @@ Set to \code{Inf} to disable the cap.  Default \code{10}.}
 
 \item{min_run}{Integer.  Number of \emph{consecutive} uninformative
 periods required before the threshold counts as crossed (default
-\code{2}).  Guards against a single noisy period manufacturing a
+\code{2}).  Consecutive means neighboring forecasts, whatever the time
+between them: crossings in 2006 and 2015 count as a run of two when no
+forecast lies in between.  Guards against a single noisy period manufacturing a
 horizon when the ratio hovers near \code{threshold}.  Set
 \code{min_run = 1} to recover the pre-1.3.1 first-exceedance
-behaviour; raise it for noisier series.}
+behavior; raise it for noisier series.}
 
 \item{projection_alpha}{Numeric.  Significance level for the one-sided
 test that the fitted ratio-vs-time slope is positive (default
@@ -73,7 +75,7 @@ being statistically indistinguishable from flat; extrapolating it
 yields a confident-looking crossing time whose interval may span
 centuries and include the past.  When the slope fails this test the
 result is reported as a lower bound instead of a projection.  Set to
-\code{1} to disable the test and recover the pre-1.3.1 behaviour.}
+\code{1} to disable the test and recover the pre-1.3.1 behavior.}
 
 \item{...}{Unused.}
 
@@ -104,6 +106,10 @@ An \code{et_shelf_life} object (a \code{data.frame}) with columns:
     \item{\code{horizon_by_group}}{For grouped objects: named list of
       per-group horizon lists.}
     \item{\code{threshold}}{The threshold value used.}
+    \item{\code{origin}}{The time of the last training observation, when the
+      training data hold \code{time_col}; \code{\link{et_shelf_life_pool}}
+      counts lead time from it.  For grouped objects,
+      \code{origin_by_group}.}
   }
 }
 \description{

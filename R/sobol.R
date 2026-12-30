@@ -26,6 +26,9 @@
 #'
 #' @param predictions An \code{et_prediction} that was produced with non-zero
 #'   \code{env_noise} (the environmental factor needs a perturbation scale).
+#'   The noise has the correlation (\code{env_cov}) and the distributions
+#'   (\code{env_dist}) given to \code{\link{et_predict}}.  A prediction made with
+#'   \code{env_ensemble} is refused.
 #' @param n_sobol Integer.  Base sample size for the Sobol estimator (default
 #'   1024).  Total model evaluations per observation are \code{4 * n_sobol}.
 #' @param seed Optional integer for reproducible sampling.
@@ -40,7 +43,7 @@
 #'       predictive-mean variance attributable to the parameter\eqn{\times}driver
 #'       interaction.}
 #'     \item{var_mu}{Variance of the predictive mean (the quantity being
-#'       decomposed).}
+#'       decomposed), on the scale of the response: counts for a binomial.}
 #'     \item{residual_var}{Mean within-draw family variance (the irreducible
 #'       part; \code{var_mu + residual_var} approximates the total predictive
 #'       variance).}
@@ -63,6 +66,11 @@ et_sobol.et_prediction <- function(predictions, n_sobol = 1024L, seed = NULL, ..
          "values, so it needs the brms fit behind the prediction. A ",
          "prediction built by as_et_prediction() carries draws only.")
   }
+  if (!is.null(predictions$env_ensemble)) {
+    stop("et_sobol() varies the drivers by their env_noise and cannot use an ",
+         "env_ensemble. Re-run et_predict() with env_noise and without ",
+         "env_ensemble.")
+  }
   newdata <- predictions$newdata
   family  <- fit$family
 
@@ -75,6 +83,12 @@ et_sobol.et_prediction <- function(predictions, n_sobol = 1024L, seed = NULL, ..
     stop("et_sobol() needs a non-zero env_noise: the environmental factor has ",
          "no perturbation scale to vary. Re-run et_predict() with env_noise.")
   }
+
+  # Correlation and distribution of the noise, as et_predict() resolved them.
+  cor_mat <- predictions$env_cov
+  dist    <- stats::setNames(rep("gaussian", length(pred_names)), pred_names)
+  dist[names(predictions$env_dist)] <- unlist(predictions$env_dist)
+  L       <- .noise_factor(cor_mat, pred_names)
 
   # The parameter factor is the linear predictor of the prediction itself, which
   # brms computed with every term of the model (draw s in row s). The driver factor
@@ -99,22 +113,33 @@ et_sobol.et_prediction <- function(predictions, n_sobol = 1024L, seed = NULL, ..
   iA <- sample.int(S, N, replace = TRUE)
   iB <- sample.int(S, N, replace = TRUE)
 
-  # Response-scale mean of row i for parameter draws `id` and driver noise `eps`.
-  mu_of <- function(i, id, eps) {
+  # Response-scale mean of row i for parameter draws `id` and driver values `x`.
+  mu_of <- function(i, id, x) {
     values <- lapply(stats::setNames(uncertain, uncertain), function(v) {
-      matrix(newdata[[v]][i] + eps[, v], ncol = 1L)
+      matrix(x[, v], ncol = 1L)
     })
     eta <- lp[id, i] + shift(id, values, rows = i)
     mu  <- .apply_inv_link(matrix(eta, ncol = 1L), family)
     as.numeric(.apply_trials(mu, trials[i]))
   }
 
+  # N noisy values of every driver at row i. et_predict() has already warned about
+  # rows where a distribution cannot be used, so the message is not repeated.
+  draw_drivers <- function(i) {
+    Z <- matrix(stats::rnorm(N * p), N, p)
+    if (!is.null(L)) Z <- Z %*% L
+    colnames(Z) <- pred_names
+    vapply(uncertain, function(v) {
+      suppressMessages(.perturb_predictor(
+        rep(as.numeric(newdata[[v]][i]), N), rep(noise_sds[[v]][i], N), Z[, v],
+        dist[[v]]))
+    }, numeric(N))
+  }
+
   rows <- vector("list", n_obs)
   for (i in seq_len(n_obs)) {
-    sd_i <- vapply(pred_names, function(v) noise_sds[[v]][i], numeric(1))
-    eA <- matrix(stats::rnorm(N * p), N, p) * matrix(sd_i, N, p, byrow = TRUE)
-    eB <- matrix(stats::rnorm(N * p), N, p) * matrix(sd_i, N, p, byrow = TRUE)
-    colnames(eA) <- colnames(eB) <- pred_names
+    eA <- draw_drivers(i)
+    eB <- draw_drivers(i)
 
     fA  <- mu_of(i, iA, eA)        # (theta_A, eps_A)
     fB  <- mu_of(i, iB, eB)        # (theta_B, eps_B)
@@ -153,7 +178,10 @@ et_sobol.et_prediction <- function(predictions, n_sobol = 1024L, seed = NULL, ..
   out <- do.call(rbind, rows)
 
   # Residual (within-draw family variance), consistent with the additive budget.
-  mu_draws <- .apply_trials(.apply_inv_link(lp, family), trials)
+  # A latent autocorrelated residual shifts the level the variance is taken at.
+  latent   <- predictions$latent_residuals
+  mu_draws <- .apply_trials(
+    .apply_inv_link(if (is.null(latent)) lp else lp + latent, family), trials)
   out$residual_var <- .family_residual_var(family, mu_draws, disp_draws, trials)
 
   structure(out, class = c("et_sobol", "data.frame"), n_sobol = N)

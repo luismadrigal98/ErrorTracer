@@ -49,7 +49,16 @@ Can be:
     e.g.\ from a GCM ensemble spread that increases over time:
     \code{list(Tmean = 0.30 + 0.01 * (years - base_year))}.
     Entries not supplied default to zero (no noise for that predictor).
-}}
+}
+Predictors are named by their column in the data, and a driver can enter
+the model in any way: as itself, in an interaction, \code{I(x^2)}, a
+smooth, a random slope or an offset.  Every other term stays in the
+forecast as it is.  Not supported, with an error that names the term: a
+driver that also predicts another parameter (\code{sigma ~ x}), one in
+\code{gp()}, one in \code{me()} together with another term, and one whose
+slope varies by group when \code{newdata} has new groups.  A single
+number applies to the numeric predictors; offsets and predictors given to
+\code{et_fit(eiv = )} are perturbed only when named.}
 
 \item{env_cov}{Correlation structure of the environmental noise.  The
 \emph{magnitudes} of the noise come from \code{env_noise}; \code{env_cov}
@@ -60,7 +69,7 @@ on row \eqn{i} is drawn from
 \eqn{R} = the correlation matrix.  One of:
 \itemize{
   \item \code{NULL} (default): independent noise, \eqn{R = I} --- equivalent
-    to ErrorTracer behaviour prior to this feature and the right choice
+    to ErrorTracer behavior prior to this feature and the right choice
     when predictor measurement errors are genuinely independent (e.g.\
     separate instruments on unrelated variables).
   \item \code{"empirical"}: compute the correlation of the predictor
@@ -72,7 +81,7 @@ on row \eqn{i} is drawn from
     in \code{newdata}.  Useful when the forecast window has a different
     covariance structure than training (e.g.\ scenario runs).
   \item A numeric \eqn{p \times p} matrix with \code{dimnames} matching the
-    model's predictors.  Entries with an off-diagonal exceeding 1 are
+    model's numeric predictors (columns of the data, not coefficients).  Entries with an off-diagonal exceeding 1 are
     rescaled to a correlation matrix.  Use this to supply an independent
     estimate of the \emph{error} correlation structure (e.g.\ from a
     reanalysis product or a sensor covariance report).
@@ -86,10 +95,10 @@ structure of the \emph{errors} is assumed to mirror the structure of the
 \code{env_dist} sets its \emph{shape}.  For every distribution other than
 \code{"gaussian"}, the noise is calibrated so that (approximately)
 \eqn{E[\tilde x] = x} and \eqn{\mathrm{Var}[\tilde x] = \sigma^2}, using a
-Gaussian copula to honour \code{env_cov}.  One of:
+Gaussian copula to honor \code{env_cov}.  One of:
 \itemize{
   \item \code{NULL} (default): \code{"gaussian"} for every predictor ---
-    additive Gaussian noise, legacy behaviour.
+    additive Gaussian noise, legacy behavior.
   \item A single string (\code{"gaussian"}, \code{"lognormal"},
     \code{"gamma"}, \code{"beta"}): applied to all predictors.
   \item A named list / character vector with one entry per predictor to

@@ -74,10 +74,13 @@
   if (is.null(term$time)) {
     place <- stats::ave(seq_len(n), group, FUN = seq_along)
   } else {
+    response <- all.vars(brms::brmsterms(fit$formula)$respform)
     column <- function(d, g) {
       out <- data.frame(g, stringsAsFactors = FALSE)
       names(out) <- term$group %||% ".series"
       out[[term$time]] <- d[[term$time]]
+      # The rows .forecast_series() adds for skipped steps carry the response.
+      for (r in response) out[[r]] <- rep(NA, nrow(out))
       out
     }
     series <- .forecast_series(fit, column(fit$data, group[seq_len(n1)]),
@@ -150,7 +153,9 @@
 
 # Posterior predictive draws for the rows of newdata, continuing each series from its
 # training rows. lp is the linear predictor without the autocorrelation, and draw s
-# of everything belongs to draw s of the fit.
+# of everything belongs to draw s of the fit. Returns the draws and, for a family with
+# latent residuals, those residuals: the rate of a count is inv_link(lp + latent), and
+# the budget and the driver uncertainty have to be evaluated there too.
 .posterior_predict_cov <- function(fit, term, newdata, draw_ids, lp,
                                    time_gaps = "fill", level_args = list(),
                                    trials = NULL) {
@@ -167,9 +172,10 @@
   where <- .series_positions(fit, term, newdata, time_gaps)
   if (term$kind == "unstr") {
     if (!any(where$new$group %in% where$train$group)) {
-      return(do.call(brms::posterior_predict,
-                     c(list(fit, newdata = newdata, draw_ids = draw_ids),
-                       level_args)))
+      pp <- do.call(brms::posterior_predict,
+                    c(list(fit, newdata = newdata, draw_ids = draw_ids),
+                      level_args))
+      return(list(draws = pp, latent = NULL))
     }
     refuse("brms would ignore the observations of the same series, and an ",
            "unstructured correlation says nothing about new times. Use ar(), ",
@@ -224,7 +230,7 @@
   }
   e <- e * scale_new
 
-  if (natural) return(mean_of(lp) + e)
+  if (natural) return(list(draws = mean_of(lp) + e, latent = NULL))
   mu <- .apply_trials(.apply_inv_link(lp + e, family), trials)
   pp <- .family_rng(family, mu,
                     .dispersion_draws(fit, newdata, draw_ids, draws, level_args),
@@ -233,5 +239,5 @@
     refuse("no response-distribution sampler is defined for family '",
            family$family, "'.")
   }
-  pp
+  list(draws = pp, latent = e)
 }

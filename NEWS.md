@@ -90,15 +90,95 @@
   higher order, `ma()`, `cov = TRUE`, models with `eiv` or additions to the
   response, times without one regular step, and formulas with a predictor
   computed from all rows, such as `scale(x)` or `s(x)`, still count rows, now
-  with a warning when training skips steps. So do the forecasts of any fit that
+  with a warning when training skips steps (`cov = TRUE` does span the time
+  between forecasts when training has no gaps). So do the forecasts of any fit that
   counted rows, which includes fits stored by earlier versions: refit them to
   count time.
+
+* **Driver uncertainty no longer drops terms from the forecast.** With
+  `env_noise` or `env_ensemble`, `et_predict()` rebuilt the mean from the
+  intercept and the coefficients named after a column, and left out group
+  effects, smooths, offsets and the predictors given to `et_fit(eiv = )`,
+  without a message. Intervals, budget, calibration and shelf life all started
+  from that mean, and `et_sobol()` rebuilt it the same way. Now `brms` computes
+  the mean with every term, and only the change caused by the uncertain drivers
+  is added to it. **This changes reported numbers** for models with such terms,
+  in every earlier release. Models whose terms are all plain columns, with or
+  without `ar()`, give the same numbers as before.
+
+  Models with interactions, factors, `I(x^2)`, random slopes or a modeled
+  `sigma`, which used to stop with "undefined columns selected", now work. So
+  does noise on a predictor that is also in `eiv`, which was ignored; it still
+  warns about counting that uncertainty twice. Where the uncertainty cannot be
+  propagated, the error names the term: a driver of `sigma`, one inside `gp()`
+  or inside an interaction with `me()`, and a slope that varies by group when
+  the forecast has new groups. A single number for `env_noise` applies to the
+  numeric predictors, without offsets and `eiv` predictors; name those to
+  include them.
+
+* **Forecasts of `ar(cov = TRUE)`, `ma(cov = TRUE)`, `arma(cov = TRUE)` and
+  `cosy()` now start from the last observations.** `brms` draws new rows of
+  these terms around the mean, whatever was last observed, and that was passed
+  on as a forecast. With a coefficient of 0.9, `sigma` of 1 and a last residual
+  of 6, the forecast one step ahead had mean 0 and SD 2.3, where the exact
+  answer is 5.4 and 1. Every autocorrelated count or proportion model was
+  affected, because those families need `cov = TRUE`. The residuals are now
+  drawn given those of the training rows, jointly over all leads, with the
+  multivariate t that `brms` fits for a student family. **This changes reported
+  numbers.** Terms with `cov = FALSE` are not affected.
+
+  For those count and proportion models the residual variance and the effect of
+  uncertain drivers are now also taken at the current level of the series, not
+  at its mean, and with driver uncertainty the draws stay within the support of
+  the response. They used to be shifted, which gave non-integer and negative
+  counts, with a warning.
+
+  A forecast now stops, with the reason, where the training residuals cannot be
+  used: `unstr()` for a series it was trained on, a response with additions
+  other than `trials()`, such as `se()` or `weights()`, and gaussian or student
+  models with `eiv` or other latent predictors.
+
+* **`et_shelf_life_pool()` measures lead in time, not in forecast rows.** Five
+  origins that each crossed 9 years ahead, with forecasts at 1, 2, 9 and 10
+  years, had a pooled limit of 3. The lead is now the time from the last
+  training observation, which `shelf_life()` reads from the training data and
+  stores as `attr(, "origin")`, to the crossing, or to the last forecast of a
+  censored origin. For predictions that do not know their origin there is a new
+  argument, `origin_time`; without it, evenly spaced forecasts are assumed to
+  start one step after training, with a message, and unevenly spaced ones are
+  an error. **This changes reported numbers** unless the forecasts are one unit
+  of time apart and start one unit after training. A `data.frame` of leads is
+  used as given.
+
+* `et_sobol()` reports `var_mu` and `residual_var` of a binomial model on the
+  scale of the counts, as `et_predict()` has since 1.4.0. With 20 trials,
+  `residual_var` was 20 times too small. The shares do not change for this
+  reason.
+
+* `et_sobol()` uses the `env_cov` and `env_dist` given to `et_predict()`. It drew
+  independent Gaussian noise whatever they said, without a message. **This
+  changes reported numbers** for predictions made with either. It also stops for
+  a prediction made with `env_ensemble`: when `env_noise` was given as well, it
+  described that noise, which the prediction does not use.
+
+* A dispersion parameter with a formula of its own, as in
+  `bf(y ~ x, sigma ~ z)`, or fixed in the formula, now enters the budget. It
+  gave `NA` for `residual_var` and `closure_gap`.
 
 * `et_diagnose()` computes LOO for a fit with added steps from the likelihood of
   the observed rows, which `brms` cannot supply. It has a closed form for a
   gaussian family; for a student family LOO is skipped with a warning.
 
 ## Minor changes
+
+* `et_fit()` accepts its formula as text or inside a plain `brms::bf()`, which
+  used to fail with an unrelated error. A `bf()` that holds more than one
+  formula stops with a pointer to `as_et_model()`.
+
+* The help of `shelf_life()` says what `min_run` counts: neighboring forecasts,
+  whatever the time between them.
+
+* The documentation uses American spelling throughout.
 
 * `et_sobol()` now stops with an explanation when the prediction carries no
   `brms` fit, instead of failing inside a helper.

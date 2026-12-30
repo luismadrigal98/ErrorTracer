@@ -4,17 +4,22 @@
 \alias{et_shelf_life_pool}
 \title{Pool forecast shelf lives across multiple forecast origins}
 \usage{
-et_shelf_life_pool(horizons, conf_level = 0.95)
+et_shelf_life_pool(horizons, conf_level = 0.95, origin_time = NULL)
 }
 \arguments{
 \item{horizons}{Either a list of \code{et_shelf_life} objects (one per
 forecast origin, in any order), or a \code{data.frame} with columns
 \code{lead} (numeric horizon in lead time) and \code{censored} (logical,
 \code{TRUE} when the forecast was still informative at the last available
-lead).  A \code{group} column, when present, is summarised separately.}
+lead).  A \code{group} column, when present, is summarized separately.}
 
 \item{conf_level}{Confidence level for the Kaplan--Meier interval on the
 median horizon (default \code{0.95}).}
+
+\item{origin_time}{For a list of \code{et_shelf_life} objects, the time each
+forecast was issued: a vector with one element per object, on the scale of
+their \code{time_col}.  Needed only when the objects do not know it, as with
+predictions from \code{\link{as_et_prediction}}.}
 }
 \value{
 A \code{data.frame}, one row per group (or a single row when
@@ -37,7 +42,7 @@ A shelf life read off a \emph{single} forecast origin is a property of that
 training window as much as of the system: it inherits whatever was
 idiosyncratic about the final training years.  Established practice in
 ecological forecast evaluation is to issue forecasts repeatedly from rolling
-origins and summarise skill indexed by \strong{both} origin and lead time
+origins and summarize skill indexed by \strong{both} origin and lead time
 (Dietze 2017; Thomas et al. 2020; Petchey et al. 2015).  This function does
 the pooling half of that: given the horizons obtained at several origins, it
 returns a horizon with an interval rather than a point.
@@ -58,6 +63,17 @@ interval come from \code{survival::survfit()}.  Otherwise the function falls
 back to the median of the observed horizons and says so in the
 \code{method} field --- a fallback that is biased low whenever anything is
 censored, which is why the interval is reported as \code{NA} there.
+}
+
+\section{Lead time}{
+
+The lead is the time from the last training observation to the crossing, or to
+the last forecast of a censored origin, in the units of \code{time_col}: days
+for dates, seconds for date-times, and forecast rows without a
+\code{time_col}.  \code{\link{shelf_life}} reads the last training time from
+the training data.  When neither that nor \code{origin_time} is available,
+evenly spaced forecasts are assumed to start one step after training, with a
+message, and unevenly spaced ones are an error.
 }
 
 \examples{

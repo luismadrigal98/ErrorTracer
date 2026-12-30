@@ -133,14 +133,14 @@ test_that("et_fit() accepts the family as a function or a string", {
   )
 })
 
-# ── The cov = TRUE path: works, but says what it is handing back ───────────
+# ── The cov = TRUE path: draws, budget and driver noise at the same level ──
 skip_if_not_installed("brms")
 if (requireNamespace("covr", quietly = TRUE) && covr::in_covr()) {
   Sys.setenv(NOT_CRAN = "true")
 }
 skip_on_cran()
 
-test_that("non-Gaussian ar(cov = TRUE) warns that draws may leave the support", {
+test_that("a count model with ar(cov = TRUE) keeps its support and its level", {
   set.seed(42)
   n  <- 50
   x  <- rnorm(n)
@@ -153,24 +153,27 @@ test_that("non-Gaussian ar(cov = TRUE) warns that draws may leave the support", 
                 family = stats::poisson(), chains = 2L, iter = 1000L,
                 warmup = 500L, cores = 1L, seed = 1L, silent = 2L, refresh = 0)
 
-  # With driver uncertainty the location shift is used and must announce the
-  # support violation.
-  expect_message(
-    pred <- et_predict(fit, newdata = vl, env_noise = list(x = 0.5), seed = 1L),
-    "NOT guaranteed to respect the response support"
-  )
+  # Up to 1.4.3 driver uncertainty shifted the draws, which left them non-integer
+  # and sometimes negative, and took its effect at the mean of the series instead of
+  # its current level.
+  said  <- testthat::capture_messages(
+    pred <- et_predict(fit, newdata = vl, env_noise = list(x = 0.5), seed = 1L))
+  pred0 <- et_predict(fit, newdata = vl, env_noise = NULL, seed = 1L)
+  expect_false(any(grepl("NOT guaranteed", said)))
+  for (pd in list(pred$predictive_draws, pred0$predictive_draws)) {
+    expect_true(all(pd >= 0 & pd == round(pd)))
+  }
 
-  # And the warning is not hypothetical: the draws really do leave the support
-  # for a small-count Poisson.
-  pd <- pred$predictive_draws
-  expect_true(any(abs(pd - round(pd)) > 1e-9))
-
-  # Without driver uncertainty there is no shift, so no warning and the draws
-  # are genuine counts from brms.
-  expect_silent(
-    pred0 <- et_predict(fit, newdata = vl, env_noise = NULL, seed = 1L)
-  )
-  pd0 <- pred0$predictive_draws
-  expect_true(all(abs(pd0 - round(pd0)) < 1e-9))
-  expect_gte(min(pd0), 0)
+  # The residual variance of a Poisson is its mean, so it has to be the mean of the
+  # forecast, and the driver component is that of exp(lp + residual + slope * noise).
+  expect_equal(pred0$decomposition$residual_var,
+               colMeans(pred0$predictive_draws), tolerance = 0.1)
+  rate  <- exp(pred0$posterior_linpred + pred0$latent_residuals)
+  slope <- as.matrix(fit$fit)[, "b_x"]
+  set.seed(2)
+  exact <- rowMeans(replicate(200, {
+    noise <- matrix(rnorm(length(rate), 0, 0.5), nrow(rate))
+    apply(rate * exp(slope * noise), 2, var)
+  })) - apply(rate, 2, var)
+  expect_equal(sum(pred$decomposition$env_var), sum(exact), tolerance = 0.5)
 })

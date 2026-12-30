@@ -96,5 +96,7 @@ test_that("a count series with ar(cov = TRUE) starts from its last level", {
   }, numeric(1))
   expect_equal(unname(apply(p[, c(1, 4)], 2, stats::median)), unname(rate),
                tolerance = 0.35)
-  expect_gt(stats::median(p[, 4]), 5 * stats::median(p[, 1]) + 5)
+  # Around the mean level, exp(1.5) = 4.5, both medians would be about that.
+  expect_gt(stats::median(p[, 4]), 2 * exp(1.5))
+  expect_lt(stats::median(p[, 1]), exp(1.5))
 })

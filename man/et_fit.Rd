@@ -25,7 +25,10 @@ et_fit(
 }
 \arguments{
 \item{formula}{An R formula, e.g.\ \code{response ~ .} or
-\code{y ~ x1 + x2}.}
+\code{y ~ x1 + x2}.  The same formula as text, or inside
+\code{brms::bf()}, is accepted too.  A \code{bf()} that holds more than
+one formula or other options is not: fit it with \code{brms::brm()} and
+pass the fit to \code{\link{as_et_model}}.}
 
 \item{data}{A \code{data.frame} with all predictors and the response.}
 
@@ -99,7 +102,10 @@ defaults are used instead (and a warning is logged).}
   becomes a vector of \emph{latent} residuals that \code{brms} cannot
   extend beyond the training rows, so \code{et_fit()} stops with an
   explanation rather than letting the fit succeed and the prediction fail.
-  Write such a term as \code{ar(time = year, p = 1, cov = TRUE)}. Because
+  Write such a term as \code{ar(time = year, p = 1, cov = TRUE)}. In that
+  form \code{brms} ignores the training rows when it predicts new ones, so
+  \code{\link{et_predict}} draws the forecast itself, given the residuals
+  of the training rows. Because
   the covariance formulation exists at order one only, a non-Gaussian family
   cannot carry an autocorrelation term beyond lag 1 in \code{brms} at all.}
 
@@ -123,7 +129,8 @@ defaults are used instead (and a warning is logged).}
   \code{cov = TRUE}, models with \code{eiv} or additions to the response,
   times without one regular step, and formulas with a predictor computed from
   all rows, such as \code{scale(x)} or \code{s(x)}. A fit that counted rows
-  also forecasts by row. If the predictors of the absent steps are known, the
+  also forecasts by row; with \code{cov = TRUE} and no gaps in training, the
+  forecast spans the time between rows. If the predictors of the absent steps are known, the
   steps can also be listed in \code{data} with a missing response.}
 
 \item{silent}{Integer passed to \code{brms::brm()} (default 2, no Stan
@@ -148,7 +155,7 @@ use regularized-model coefficients to set the prior scale (and, with
 \code{et_fit()} is deliberately a \strong{thin wrapper around \code{brms}}:
 the formula, family, and any autocorrelation term (\code{ar()}/\code{ma()}/
 \code{arma()}/...) are passed straight through, so ErrorTracer inherits
-\code{brms}'s modelling scope and its Stan back-end. The added value is the
+\code{brms}'s modeling scope and its Stan back-end. The added value is the
 prior pipeline, the structured uncertainty decomposition, forecast skill /
 shelf life, and calibration diagnostics --- not new model classes.
 

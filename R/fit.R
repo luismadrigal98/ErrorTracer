@@ -108,7 +108,10 @@
 #'   becomes a vector of \emph{latent} residuals that \code{brms} cannot
 #'   extend beyond the training rows, so \code{et_fit()} stops with an
 #'   explanation rather than letting the fit succeed and the prediction fail.
-#'   Write such a term as \code{ar(time = year, p = 1, cov = TRUE)}. Because
+#'   Write such a term as \code{ar(time = year, p = 1, cov = TRUE)}. In that
+#'   form \code{brms} ignores the training rows when it predicts new ones, so
+#'   \code{\link{et_predict}} draws the forecast itself, given the residuals
+#'   of the training rows. Because
 #'   the covariance formulation exists at order one only, a non-Gaussian family
 #'   cannot carry an autocorrelation term beyond lag 1 in \code{brms} at all.
 #' @param time_gaps What to do when the time variable of an autocorrelation term
@@ -131,7 +134,8 @@
 #'   \code{cov = TRUE}, models with \code{eiv} or additions to the response,
 #'   times without one regular step, and formulas with a predictor computed from
 #'   all rows, such as \code{scale(x)} or \code{s(x)}. A fit that counted rows
-#'   also forecasts by row. If the predictors of the absent steps are known, the
+#'   also forecasts by row; with \code{cov = TRUE} and no gaps in training, the
+#'   forecast spans the time between rows. If the predictors of the absent steps are known, the
 #'   steps can also be listed in \code{data} with a missing response.
 #' @param silent Integer passed to \code{brms::brm()} (default 2, no Stan
 #'   output).

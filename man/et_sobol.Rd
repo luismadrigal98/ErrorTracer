@@ -28,7 +28,7 @@ A \code{data.frame} with one row per forecast observation:
       predictive-mean variance attributable to the parameter\eqn{\times}driver
       interaction.}
     \item{var_mu}{Variance of the predictive mean (the quantity being
-      decomposed).}
+      decomposed), on the scale of the response: counts for a binomial.}
     \item{residual_var}{Mean within-draw family variance (the irreducible
       part; \code{var_mu + residual_var} approximates the total predictive
       variance).}

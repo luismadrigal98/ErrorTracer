@@ -35,7 +35,7 @@ A list with:
       the rows used to build the priors.}
     \item{prior_data}{Rows used for the first stage, returned so the split is
       auditable rather than hidden.}
-    \item{prop, n_prior, n_fit}{The realised split.}
+    \item{prop, n_prior, n_fit}{The realized split.}
   }
 }
 \description{

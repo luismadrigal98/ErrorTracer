@@ -23,5 +23,5 @@ A \code{ggplot2} object.
 }
 \description{
 Overlays prior and posterior density for each predictor coefficient,
-visualising how much the data update the priors.
+visualizing how much the data update the priors.
 }

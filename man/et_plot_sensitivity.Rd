@@ -18,7 +18,7 @@ shows the mean CI width / plausible range.}
 A \code{ggplot2} object.
 }
 \description{
-Visualises the output of \code{\link{et_sensitivity_profile}}: for each
+Visualizes the output of \code{\link{et_sensitivity_profile}}: for each
 noise grid point, shows how the \strong{environmental share} of total
 variance and the \strong{forecast horizon} respond.  Observed horizons
 are drawn as solid points; projected horizons are hollow points;

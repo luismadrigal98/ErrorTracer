@@ -145,6 +145,66 @@ test_that("et_sobol() keeps group effects and counts binomial trials", {
   expect_equal(s$residual_var, p0$decomposition$residual_var, tolerance = 0.01)
 })
 
+test_that("et_sobol() uses env_cov and env_dist", {
+  skip_on_cran()
+  skip_if_not_installed("brms")
+  set.seed(1)
+  n   <- 300
+  d   <- data.frame(x1 = rgamma(n, 4, 2), x2 = rgamma(n, 4, 2))
+  d$y <- rpois(n, exp(0.2 + 0.4 * d$x1 + 0.3 * d$x2))
+  fit <- quiet(brms::brm(y ~ x1 + x2, d, family = stats::poisson(), chains = 1,
+                         iter = 1500, seed = 1, refresh = 0, silent = 2))
+  m   <- quiet(as_et_model(fit, data = d))
+  new <- data.frame(x1 = c(1, 2), x2 = c(2, 1))
+  sds <- c(x1 = 0.8, x2 = 0.5)
+  R   <- matrix(c(1, -0.8, -0.8, 1), 2, dimnames = list(names(sds), names(sds)))
+  b   <- as.matrix(fit)[, c("b_Intercept", "b_x1", "b_x2")]
+
+  # Large direct simulation, sharing no code with the package: variance of the mean,
+  # and the part of it that the drivers explain on their own.
+  truth <- function(i, rho, gamma) {
+    set.seed(10 + i)
+    z  <- matrix(rnorm(8e5), ncol = 2)
+    z[, 2] <- rho * z[, 1] + sqrt(1 - rho^2) * z[, 2]
+    x  <- vapply(1:2, function(j) {
+      at <- new[i, j]
+      if (!gamma) return(at + sds[[j]] * z[, j])
+      qgamma(pnorm(z[, j]), shape = (at / sds[[j]])^2, rate = at / sds[[j]]^2)
+    }, numeric(4e5))
+    s  <- sample.int(nrow(b), 4e5, replace = TRUE)
+    mu <- exp(b[s, 1] + b[s, 2] * x[, 1] + b[s, 3] * x[, 2])
+    ids  <- seq(1, nrow(b), length.out = 100)
+    mean_over_draws <- rowMeans(vapply(ids, function(k) {
+      exp(b[k, 1] + b[k, 2] * x[, 1] + b[k, 3] * x[, 2])
+    }, numeric(4e5)))
+    c(var(mu), var(mean_over_draws) / var(mu))
+  }
+
+  sobol <- function(...) {
+    p <- quiet(et_predict(m, new, env_noise = as.list(sds), seed = 1, ...))
+    quiet(et_sobol(p, n_sobol = 65536, seed = 1))
+  }
+  check <- function(s, rho, gamma) {
+    exact <- vapply(1:2, truth, numeric(2), rho = rho, gamma = gamma)
+    expect_equal(s$var_mu, exact[1, ], tolerance = 0.06)
+    expect_equal(s$S_env, exact[2, ], tolerance = 0.06)
+    exact[1, ]
+  }
+  none <- check(sobol(), 0, FALSE)
+  cor  <- check(sobol(env_cov = R), -0.8, FALSE)
+  dist <- check(sobol(env_dist = "gamma"), 0, TRUE)
+  both <- check(sobol(env_cov = R, env_dist = "gamma"), -0.8, TRUE)
+  # The cases differ by more than the tolerance, so ignoring either setting fails.
+  expect_true(all(abs(cor / none - 1) > 0.2))
+  expect_true(all(abs(dist / none - 1) > 0.1))
+  expect_true(all(abs(both / cor - 1) > 0.1))
+
+  ens <- list(x1 = matrix(rnorm(40, 1.5, 0.2), 20))
+  p   <- quiet(et_predict(m, new, env_noise = as.list(sds), env_ensemble = ens,
+                          seed = 1))
+  expect_error(et_sobol(p), "cannot use an env_ensemble")
+})
+
 test_that("noise combines with et_fit(eiv =), on either predictor", {
   skip_on_cran()
   skip_if_not_installed("brms")
@@ -157,8 +217,14 @@ test_that("noise combines with et_fit(eiv =), on either predictor", {
   new <- data.frame(x1 = 0, x2 = c(-1, 0, 1))
   mean0 <- colMeans(quiet(et_predict(m, new, seed = 1))$posterior_linpred)
   for (noise in list(list(x1 = 0.5), list(x2 = 0.5))) {
-    said <- testthat::capture_warnings(
-      p <- suppressMessages(et_predict(m, new, env_noise = noise, seed = 1)))
+    said <- utils::capture.output(type = "message", {
+      p <- withCallingHandlers(
+        et_predict(m, new, env_noise = noise, seed = 1),
+        warning = function(w) {
+          message(conditionMessage(w))
+          invokeRestart("muffleWarning")
+        })
+    })
     expect_lt(max(abs(colMeans(p$predictive_draws) - mean0)), 0.3)
     exact <- if (names(noise) == "x1") 0.25 else 2.25
     expect_equal(p$decomposition$env_var, rep(exact, 3), tolerance = 0.35)

@@ -44,20 +44,21 @@
     at <- attributes(stats::terms(f))
     vapply(as.list(at$variables)[-1L][at$offset], .deparse1, character(1))
   }
+  # [[ ]] and not $: a missing "re" would otherwise match "resp".
   of_predictor <- function(b) {
     group <- NULL
-    if (NROW(b$re)) {
-      group <- do.call(rbind, lapply(seq_len(nrow(b$re)), function(i) {
-        rows(paste0("(", .deparse1(b$re$form[[i]][[2L]]), " | ",
-                    b$re$group[[i]], ")"),
-             "group", all.vars(b$re$form[[i]]))
+    if (NROW(b[["re"]])) {
+      group <- do.call(rbind, lapply(seq_len(nrow(b[["re"]])), function(i) {
+        rows(paste0("(", .deparse1(b[["re"]]$form[[i]][[2L]]), " | ",
+                    b[["re"]]$group[[i]], ")"),
+             "group", all.vars(b[["re"]]$form[[i]]))
       }))
     }
     rbind(
-      rows(labels_of(b$fe), "fixed"),   rows(labels_of(b$sp), "special"),
-      rows(labels_of(b$sm), "smooth"),  rows(labels_of(b$gp), "gp"),
-      rows(labels_of(b$cs), "category"), group,
-      rows(offsets_of(b$offset), "offset")
+      rows(labels_of(b[["fe"]]), "fixed"),   rows(labels_of(b[["sp"]]), "special"),
+      rows(labels_of(b[["sm"]]), "smooth"),  rows(labels_of(b[["gp"]]), "gp"),
+      rows(labels_of(b[["cs"]]), "category"), group,
+      rows(offsets_of(b[["offset"]]), "offset")
     )
   }
 
@@ -226,11 +227,12 @@
   level_args <- if (new_levels) {
     list(allow_new_levels = TRUE, sample_new_levels = "gaussian")
   }
-  # Some formulas compute a predictor from all the rows they are given (scale(x)
-  # is one). Stacking rows would then change the model, not only the drivers.
+  # Some formulas compute a predictor from all the rows they are given, such as
+  # I(x - mean(x)); brms keeps the training values only for scale(x). Stacking rows
+  # would then change the model, not only the drivers.
   if (!new_levels && !.rows_are_separate(fit, newdata)) {
     stop("Driver uncertainty cannot be propagated: the formula has a predictor ",
-         "that is computed from all rows of newdata, such as scale(x). Compute ",
+         "that is computed from all rows of newdata, such as I(x - mean(x)). Compute ",
          "it as a column of the data instead.", call. = FALSE)
   }
   function(draws, values, rows = seq_len(nrow(newdata))) {
@@ -269,6 +271,21 @@
   isTRUE(all.equal(alone[1L], together[1L], tolerance = 1e-6))
 }
 
+# Cholesky factor that correlates standard normals over the drivers, or NULL when they
+# are independent.
+.noise_factor <- function(cor_mat, drivers) {
+  if (is.null(cor_mat)) return(NULL)
+  R_sub <- cor_mat[drivers, drivers, drop = FALSE]
+  if (isTRUE(all.equal(R_sub, diag(length(drivers)), check.attributes = FALSE))) {
+    return(NULL)
+  }
+  tryCatch(chol(R_sub), error = function(e) {
+    .et_warn("Cholesky of env_cov failed (", e$message,
+             "); falling back to independent noise.")
+    NULL
+  })
+}
+
 # Linear predictor under driver noise.
 # lp          : [n_perturb x n_obs] linear predictor at the given driver values
 # shift       : function from .driver_shift()
@@ -288,17 +305,7 @@
   dist <- stats::setNames(rep("gaussian", p), drivers)
   dist[names(dist_spec)] <- unlist(dist_spec)
 
-  L <- NULL
-  if (!is.null(cor_mat)) {
-    R_sub <- cor_mat[drivers, drivers, drop = FALSE]
-    if (!isTRUE(all.equal(R_sub, diag(p), check.attributes = FALSE))) {
-      L <- tryCatch(chol(R_sub), error = function(e) {
-        .et_warn("Cholesky of env_cov failed (", e$message,
-                 "); falling back to independent noise.")
-        NULL
-      })
-    }
-  }
+  L <- .noise_factor(cor_mat, drivers)
 
   # A block of draws at a time, to bound the memory. Within it the normals are laid
   # out as (observation, driver, repeat, draw), noise-free drivers included.

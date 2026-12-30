@@ -404,11 +404,14 @@ the long horizons.
 
 ```r
 # horizons: a data.frame with one row per forecast origin and columns
-#   lead     -- the horizon in lead time
+#   lead     -- the horizon in lead time (time since the last training observation)
 #   censored -- TRUE if the forecast was still informative when the data ran out
 #   group    -- optional; pools separately per group (e.g. per species)
 pooled <- et_shelf_life_pool(horizons, conf_level = 0.95)   # Kaplan-Meier via {survival}
 ```
+
+A list of `shelf_life()` objects works too. The lead then runs from the last training
+observation, in the units of `time_col`; pass `origin_time` if the objects do not know it.
 
 ## Avoiding the post-selection problem
 
@@ -612,6 +615,9 @@ ErrorTracer/
 │   ├── priors_split.R        # et_priors_split() — disjoint prior/likelihood sample split
 │   ├── fit.R                 # et_fit(), as_et_model() — Bayesian fitting & brmsfit wrapping
 │   ├── predict.R             # et_predict() — posterior prediction with noise/ensemble propagation
+│   ├── driver_shift.R        # how uncertain drivers move the linear predictor
+│   ├── time_steps.R          # absent time steps of ar() series
+│   ├── cov_forecast.R        # forecasts from autocorrelation in covariance form
 │   ├── decompose.R           # decompose_uncertainty() — param / group / env / residual / temporal split
 │   ├── sobol.R               # et_sobol() — global Sobol variance-based sensitivity indices
 │   ├── sensitivity.R         # et_sensitivity_profile() — noise-grid sensitivity profiling

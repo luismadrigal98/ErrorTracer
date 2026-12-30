@@ -2,7 +2,7 @@
 % Please edit documentation in R/utils.R
 \name{standardize}
 \alias{standardize}
-\title{Standardize a numeric vector (mean-centre, unit-variance)}
+\title{Standardize a numeric vector (mean-center, unit-variance)}
 \usage{
 standardize(x)
 }
@@ -13,5 +13,5 @@ standardize(x)
 Standardized numeric vector. Returns zeros if variance is zero.
 }
 \description{
-Standardize a numeric vector (mean-centre, unit-variance)
+Standardize a numeric vector (mean-center, unit-variance)
 }
